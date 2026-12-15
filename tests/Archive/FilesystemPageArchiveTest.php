@@ -8,6 +8,7 @@ use BVP\Scraper\Archive\FilesystemPageArchive;
 use BVP\Scraper\Archive\Page;
 use BVP\Scraper\Archive\PageArchiveException;
 use BVP\Scraper\Archive\PageKey;
+use BVP\Scraper\Tests\TemporaryDirectory;
 use Carbon\CarbonImmutable as Carbon;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -31,8 +32,8 @@ final class FilesystemPageArchiveTest extends TestCase
     #[\Override]
     protected function tearDown(): void
     {
-        $this->remove($this->root);
-        $this->remove($this->root . '-file');
+        TemporaryDirectory::remove($this->root);
+        TemporaryDirectory::remove($this->root . '-file');
     }
 
     public function testPlacesRacePagesUnderDateStadiumAndRaceFolders(): void
@@ -101,6 +102,19 @@ final class FilesystemPageArchiveTest extends TestCase
         $archive->put($this->key(), '<html></html>');
     }
 
+    public function testRemovesTheTemporaryFileWhenThePageCannotBeMovedIntoPlace(): void
+    {
+        $archive = new FilesystemPageArchive($this->root);
+        mkdir($archive->pathFor($this->key()), 0777, true);
+
+        try {
+            $archive->put($this->key(), '<html></html>');
+            $this->fail('Expected PageArchiveException.');
+        } catch (PageArchiveException) {
+            $this->assertSame(['racelist.html.gz'], array_values(array_diff((array) scandir(dirname($archive->pathFor($this->key()))), ['.', '..'])));
+        }
+    }
+
     public function testThrowsWhenAStoredPageIsNotGzip(): void
     {
         $archive = new FilesystemPageArchive($this->root);
@@ -121,27 +135,5 @@ final class FilesystemPageArchiveTest extends TestCase
     private function key(): PageKey
     {
         return PageKey::forRace(Carbon::parse('2026-12-14'), Page::Racelist, 24, 1);
-    }
-
-    /**
-     * @param string $path
-     * @return void
-     */
-    private function remove(string $path): void
-    {
-        if (is_file($path) || is_link($path)) {
-            unlink($path);
-            return;
-        }
-
-        if (!is_dir($path)) {
-            return;
-        }
-
-        foreach (array_diff((array) scandir($path), ['.', '..']) as $entry) {
-            $this->remove($path . '/' . (string) $entry);
-        }
-
-        rmdir($path);
     }
 }

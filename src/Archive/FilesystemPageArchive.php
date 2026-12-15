@@ -104,6 +104,14 @@ final class FilesystemPageArchive implements PageArchiveInterface
             throw new PageArchiveException(sprintf('Cannot create a temporary file in: %s', $directory));
         }
 
+        // tempnam() falls back to the system temp directory when it cannot
+        // create the file in $directory, and a rename() from there would not
+        // be atomic.
+        if (dirname($temporary) !== $directory) {
+            @unlink($temporary);
+            throw new PageArchiveException(sprintf('Cannot create a temporary file in: %s', $directory));
+        }
+
         // tempnam() creates the file as 0600; give it the mode a plain write would get.
         @chmod($temporary, 0666 & ~umask());
 

@@ -36,7 +36,7 @@ final readonly class PageKey
      */
     public static function forStadiumIndex(CarbonInterface $date): self
     {
-        return new self($date, Page::Index, null, null);
+        return new self($date->toImmutable(), Page::Index, null, null);
     }
 
     /**
@@ -53,7 +53,7 @@ final readonly class PageKey
             throw new InvalidArgumentException('The index page is not a race page.');
         }
 
-        return new self($date, $page, $stadiumNumber, $raceNumber);
+        return new self($date->toImmutable(), $page, $stadiumNumber, $raceNumber);
     }
 
     /**

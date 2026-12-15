@@ -46,7 +46,8 @@ final class PageFetcher
      * all-null result — for a past date, that garbage would then be archived
      * forever. Throwing \RuntimeException here lets RetryPolicy retry the
      * fetch, and if attempts are exhausted, the exception propagates before
-     * anything is written to the archive.
+     * anything is written to the archive. A response that has the skeleton but
+     * is not HTTP 200 is returned as is, but not saved.
      *
      * @param \BVP\Scraper\Archive\PageKey $key
      * @param string $url
@@ -85,7 +86,7 @@ final class PageFetcher
             );
         }
 
-        if ($archivable) {
+        if ($archivable && $this->httpBrowser->getInternalResponse()->getStatusCode() === 200) {
             $this->write($key, $html);
         }
 

@@ -70,6 +70,23 @@ final class PageFetcherTest extends TestCase
         $this->assertSame(0, $this->limiter->calls);
     }
 
+    public function testDoesNotArchiveAPageThatIsNotHttp200(): void
+    {
+        $archive = new InMemoryPageArchive();
+        $requests = 0;
+        $client = new MockHttpClient(function () use (&$requests): MockResponse {
+            $requests++;
+
+            return new MockResponse(self::PAGE, ['http_code' => 503, 'response_headers' => ['content-type' => 'text/html; charset=UTF-8']]);
+        });
+        $fetcher = new PageFetcher(new HttpBrowser($client), new SpyRateLimiter(), $archive, new DateBasedArchivePolicy(), new SpyLogger());
+        $crawler = $fetcher->fetch($this->pastKey(), self::URL, self::SKELETON);
+        $this->assertSame('出走表', $crawler->filterXPath(self::SKELETON)->text());
+        $this->assertNull($archive->get($this->pastKey()));
+        $fetcher->fetch($this->pastKey(), self::URL, self::SKELETON);
+        $this->assertSame(2, $requests);
+    }
+
     public function testNeverArchivesTodaysPage(): void
     {
         $archive = new InMemoryPageArchive();
