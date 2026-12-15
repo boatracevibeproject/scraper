@@ -206,7 +206,9 @@ $result = $scraper->scrapeResult('2017-03-31', 24, 1);
 
 ### 取得したページの保存
 
-過去日（実行日より前の日付）のページは、取得したレスポンス本文（HTML）をそのまま gzip で保存します。解析は毎回保存したページから行うため、2 回目以降はサイトへ取りに行かず、呼び出し間隔の待ちも入りません。当日・未来日は保存せず、毎回取りに行きます（レース情報自体が変動しうるため）。メンテナンス画面など、ページの骨組みが無いレスポンスは保存されません。
+過去日（日本時間（Asia/Tokyo）で今日より前の日付）のページは、取得したレスポンス本文（HTML）をそのまま gzip で保存します。解析は毎回保存したページから行うため、2 回目以降はサイトへ取りに行かず、呼び出し間隔の待ちも入りません。当日・未来日（これも日本時間で判定）は保存せず、毎回取りに行きます（レース情報自体が変動しうるため）。メンテナンス画面など、ページの骨組みが無いレスポンスや HTTP 200 以外のレスポンスは保存されません。
+
+保存先のディレクトリは生成時に確認します。作成できない、または書き込めない場合は、`Scraper`（`BatchScraper`）の生成が `PageArchiveException` で失敗します。
 
 1 ページを 1 ファイルとして、日付・競艇場・レースごとのフォルダに並べます（`{root}` は渡したディレクトリ）。ページ名は boatrace.jp の URL のパス名（`racelist` / `beforeinfo` / `raceresult` / `odds3t` / `odds3f` / `odds2tf` / `oddsk` / `oddstf`）です。
 
@@ -344,16 +346,19 @@ HttpBrowserFactory::create([
 
 - v13 は破壊的変更を含みます。取得したページを保存して解析し直す仕組みに替わり、解析後のキャッシュ（`CacheFactory`、`psr/simple-cache`、`symfony/cache`）をやめました。レスポンスのキーと値は 12.2 と同じです。v12 から上げる場合は以下を確認してください。
   - `Scraper` の `cache:`（PSR-16）は `archive:`（`PageArchiveInterface`）に、`CachePolicyInterface` / `DateBasedCachePolicy` は `ArchivePolicyInterface` / `DateBasedArchivePolicy` に替わりました。ロガーを渡す `logger:` が加わっています。`cache:` を渡したままだと未知の引数としてエラーになるので、黙ってキャッシュ無しで動くことはありません。
-  - 12.x のキャッシュは解析後の結果で HTML に戻せないため使えず、過去分は**一度だけ**取り直しになります。これが最後の取り直しです。
-  - 古いキャッシュのフォルダは自動では消えません。消してかまいません。`CacheFactory::createDefault()` に渡したディレクトリの下の `bvp-scraper` と `bvp-scraper.v2`〜`bvp-scraper.v5` です。ディレクトリを省略していた場合は、`sys_get_temp_dir()` の下の `symfony-cache/` の中にあります。
-  - `BatchScraper` に `forceRefresh: true` を固定で渡しているなら外してください。残すと、保存したページがあっても毎回サイトへ取りに行きます。
 
     ```php
+    use BVP\Scraper\Archive\FilesystemPageArchive;
+
     // 12.x
     cache: CacheFactory::createDefault(storage_path('framework/cache/bvp-scraper')),
     // 13.0
     archive: new FilesystemPageArchive(storage_path('app/bvp-scraper-archive')),
+    logger: logger(), // 保存に失敗しても結果は返るため、警告はロガー経由でのみ分かります
     ```
+  - 12.x のキャッシュは解析後の結果で HTML に戻せないため使えず、過去分は**一度だけ**取り直しになります。返す形の変更による取り直しは、これが最後です。
+  - 古いキャッシュのフォルダは自動では消えません。消してかまいません。`CacheFactory::createDefault()` に渡したディレクトリの下の `bvp-scraper` と `bvp-scraper.v2`〜`bvp-scraper.v5` です。ディレクトリを省略していた場合は、`sys_get_temp_dir()` の下の `symfony-cache/` の中にあります。
+  - `BatchScraper` に `forceRefresh: true` を固定で渡しているなら外してください。残すと、保存したページがあっても毎回サイトへ取りに行きます。
 - v12.2 で直前情報に `weather_as_of_source` / `weather_as_of_race_number` / `weather_as_of_time` が加わりました。既存のキーは変わりませんが、**キャッシュの名前空間が変わるため、蓄積済みの過去日キャッシュは参照されなくなり再取得が発生します**（新しいキーを持たない古いキャッシュが、値が `null` の応答として静かに返るのを避けるため）。バックフィル用途で大量にためている場合は、レート制限のもとで再取得にかかる時間を見込んでください。
 - v12 は破壊的変更を含みます。v11 から上げる場合は以下を確認してください。
   - 金額が読めなかった払戻行を、行ごと捨てずに `amount => null` で返すようになりました。`payouts` の行数が従来より増えることがあり、`amount` を `int` として型宣言している箇所は `?int` に変更が必要です。

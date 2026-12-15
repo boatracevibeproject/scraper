@@ -76,6 +76,7 @@ final class Scraper
      * @param \BVP\Scraper\Archive\ArchivePolicyInterface $archivePolicy
      * @param \BVP\Scraper\Retry\RetryPolicy $retryPolicy
      * @param \Psr\Log\LoggerInterface $logger
+     * @throws \BVP\Scraper\Archive\PageArchiveException
      */
     public function __construct(
         ?HttpBrowser $httpBrowser = null,
