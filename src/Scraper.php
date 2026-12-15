@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace BVP\Scraper;
 
+use BVP\Scraper\Archive\ArchivePolicyInterface;
 use BVP\Scraper\Archive\DateBasedArchivePolicy;
-use BVP\Scraper\Archive\NullPageArchive;
+use BVP\Scraper\Archive\FilesystemPageArchive;
+use BVP\Scraper\Archive\PageArchiveInterface;
 use BVP\Scraper\Archive\PageFetcher;
-use BVP\Scraper\Caching\CacheFactory;
-use BVP\Scraper\Caching\CacheKeyFactory;
-use BVP\Scraper\Caching\CachePolicyInterface;
-use BVP\Scraper\Caching\DateBasedCachePolicy;
 use BVP\Scraper\Factories\HttpBrowserFactory;
 use BVP\Scraper\RateLimiting\RateLimiterInterface;
 use BVP\Scraper\RateLimiting\ThrottleRateLimiter;
@@ -23,15 +21,15 @@ use BVP\Scraper\Scrapers\StadiumScraper;
 use BVP\Scraper\Validators\Validator;
 use Carbon\CarbonImmutable as Carbon;
 use Carbon\CarbonInterface;
+use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
-use Psr\SimpleCache\CacheInterface;
 use Symfony\Component\BrowserKit\HttpBrowser;
 
 /**
  * Instance-based entry point: every dependency (HttpBrowser, rate limiter,
- * cache, cache policy, retry policy) is scoped to the constructed instance,
- * so multiple instances (e.g. one per proxy/worker) never share pacing or
- * cache state. There is deliberately no static singleton facade — construct
+ * page archive, archive policy, retry policy, logger) is scoped to the
+ * constructed instance, so multiple instances (e.g. one per proxy/worker)
+ * never share pacing state. There is deliberately no static singleton facade — construct
  * as many instances as your use case needs.
  *
  * This class scrapes one race at a time. Bulk fan-out over a stadium/race
@@ -45,11 +43,6 @@ final class Scraper
      * @var \Symfony\Component\BrowserKit\HttpBrowser
      */
     private readonly HttpBrowser $httpBrowser;
-
-    /**
-     * @var \Psr\SimpleCache\CacheInterface
-     */
-    private readonly CacheInterface $cache;
 
     /**
      * @var \BVP\Scraper\Scrapers\ResultScraper
@@ -79,26 +72,27 @@ final class Scraper
     /**
      * @param ?\Symfony\Component\BrowserKit\HttpBrowser $httpBrowser
      * @param \BVP\Scraper\RateLimiting\RateLimiterInterface $rateLimiter
-     * @param ?\Psr\SimpleCache\CacheInterface $cache
-     * @param \BVP\Scraper\Caching\CachePolicyInterface $cachePolicy
+     * @param ?\BVP\Scraper\Archive\PageArchiveInterface $archive
+     * @param \BVP\Scraper\Archive\ArchivePolicyInterface $archivePolicy
      * @param \BVP\Scraper\Retry\RetryPolicy $retryPolicy
+     * @param \Psr\Log\LoggerInterface $logger
      */
     public function __construct(
         ?HttpBrowser $httpBrowser = null,
         private readonly RateLimiterInterface $rateLimiter = new ThrottleRateLimiter(),
-        ?CacheInterface $cache = null,
-        private readonly CachePolicyInterface $cachePolicy = new DateBasedCachePolicy(),
+        ?PageArchiveInterface $archive = null,
+        ArchivePolicyInterface $archivePolicy = new DateBasedArchivePolicy(),
         private readonly RetryPolicy $retryPolicy = new RetryPolicy(),
+        LoggerInterface $logger = new NullLogger(),
     ) {
         $this->httpBrowser = $httpBrowser ?? HttpBrowserFactory::create();
-        $this->cache = $cache ?? CacheFactory::createDefault();
 
         $pageFetcher = new PageFetcher(
             $this->httpBrowser,
             $this->rateLimiter,
-            new NullPageArchive(),
-            new DateBasedArchivePolicy(),
-            new NullLogger(),
+            $archive ?? new FilesystemPageArchive(sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'bvp-scraper-archive'),
+            $archivePolicy,
+            $logger,
         );
 
         $this->resultScraper = new ResultScraper($pageFetcher);
@@ -126,13 +120,8 @@ final class Scraper
 
         $parsedDate = Carbon::parse($date);
 
-        return $this->fetch(
-            'odds',
-            $parsedDate,
-            $stadiumNumber,
-            $raceNumber,
-            fn(): array => $this->oddsScraper->scrape($parsedDate, $stadiumNumber, $raceNumber),
-            forceRefresh: $forceRefresh,
+        return $this->retryPolicy->run(
+            fn(): array => $this->oddsScraper->scrape($parsedDate, $stadiumNumber, $raceNumber, $forceRefresh),
         );
     }
 
@@ -150,7 +139,6 @@ final class Scraper
         bool $forceRefresh = false,
     ): array {
         return $this->scrapeOddsBetType(
-            'win',
             $date,
             $stadiumNumber,
             $raceNumber,
@@ -173,7 +161,6 @@ final class Scraper
         bool $forceRefresh = false,
     ): array {
         return $this->scrapeOddsBetType(
-            'place',
             $date,
             $stadiumNumber,
             $raceNumber,
@@ -196,7 +183,6 @@ final class Scraper
         bool $forceRefresh = false,
     ): array {
         return $this->scrapeOddsBetType(
-            'single',
             $date,
             $stadiumNumber,
             $raceNumber,
@@ -219,7 +205,6 @@ final class Scraper
         bool $forceRefresh = false,
     ): array {
         return $this->scrapeOddsBetType(
-            'exacta',
             $date,
             $stadiumNumber,
             $raceNumber,
@@ -242,7 +227,6 @@ final class Scraper
         bool $forceRefresh = false,
     ): array {
         return $this->scrapeOddsBetType(
-            'quinella',
             $date,
             $stadiumNumber,
             $raceNumber,
@@ -265,7 +249,6 @@ final class Scraper
         bool $forceRefresh = false,
     ): array {
         return $this->scrapeOddsBetType(
-            'quinella_place',
             $date,
             $stadiumNumber,
             $raceNumber,
@@ -288,7 +271,6 @@ final class Scraper
         bool $forceRefresh = false,
     ): array {
         return $this->scrapeOddsBetType(
-            'pair',
             $date,
             $stadiumNumber,
             $raceNumber,
@@ -311,7 +293,6 @@ final class Scraper
         bool $forceRefresh = false,
     ): array {
         return $this->scrapeOddsBetType(
-            'trifecta',
             $date,
             $stadiumNumber,
             $raceNumber,
@@ -334,7 +315,6 @@ final class Scraper
         bool $forceRefresh = false,
     ): array {
         return $this->scrapeOddsBetType(
-            'trio',
             $date,
             $stadiumNumber,
             $raceNumber,
@@ -357,7 +337,6 @@ final class Scraper
         bool $forceRefresh = false,
     ): array {
         return $this->scrapeOddsBetType(
-            'triple',
             $date,
             $stadiumNumber,
             $raceNumber,
@@ -367,16 +346,14 @@ final class Scraper
     }
 
     /**
-     * @param non-empty-string $betType
      * @param \Carbon\CarbonInterface|non-empty-string $date
      * @param int<1, 24> $stadiumNumber
      * @param int<1, 12> $raceNumber
-     * @param callable(CarbonInterface, int<1, 24>, int<1, 12>): array<non-empty-string, mixed> $fetch
+     * @param callable(CarbonInterface, int<1, 24>, int<1, 12>, bool): array<non-empty-string, mixed> $fetch
      * @param bool $forceRefresh
      * @return array<non-empty-string, mixed>
      */
     private function scrapeOddsBetType(
-        string $betType,
         CarbonInterface|string $date,
         int $stadiumNumber,
         int $raceNumber,
@@ -388,14 +365,8 @@ final class Scraper
 
         $parsedDate = Carbon::parse($date);
 
-        return $this->fetch(
-            'odds',
-            $parsedDate,
-            $stadiumNumber,
-            $raceNumber,
-            fn(): array => $fetch($parsedDate, $stadiumNumber, $raceNumber),
-            $betType,
-            $forceRefresh,
+        return $this->retryPolicy->run(
+            fn(): array => $fetch($parsedDate, $stadiumNumber, $raceNumber, $forceRefresh),
         );
     }
 
@@ -417,13 +388,8 @@ final class Scraper
 
         $parsedDate = Carbon::parse($date);
 
-        return $this->fetch(
-            'preview',
-            $parsedDate,
-            $stadiumNumber,
-            $raceNumber,
-            fn(): array => $this->previewScraper->scrape($parsedDate, $stadiumNumber, $raceNumber),
-            forceRefresh: $forceRefresh,
+        return $this->retryPolicy->run(
+            fn(): array => $this->previewScraper->scrape($parsedDate, $stadiumNumber, $raceNumber, $forceRefresh),
         );
     }
 
@@ -445,13 +411,8 @@ final class Scraper
 
         $parsedDate = Carbon::parse($date);
 
-        return $this->fetch(
-            'program',
-            $parsedDate,
-            $stadiumNumber,
-            $raceNumber,
-            fn(): array => $this->programScraper->scrape($parsedDate, $stadiumNumber, $raceNumber),
-            forceRefresh: $forceRefresh,
+        return $this->retryPolicy->run(
+            fn(): array => $this->programScraper->scrape($parsedDate, $stadiumNumber, $raceNumber, $forceRefresh),
         );
     }
 
@@ -464,26 +425,8 @@ final class Scraper
     {
         $parsedDate = Carbon::parse($date);
 
-        $cacheKey = CacheKeyFactory::makeForStadium($parsedDate);
-        $cacheable = $this->cachePolicy->isCacheable('stadium', $parsedDate);
-
-        if ($cacheable && !$forceRefresh) {
-            /** @var ?array<int<1, 24>, non-empty-string> $cached */
-            $cached = $this->cache->get($cacheKey);
-
-            if ($cached !== null) {
-                return $cached;
-            }
-        }
-
-        /** @var array<int<1, 24>, non-empty-string> $result */
-        $result = $this->retryPolicy->run(fn(): array => $this->stadiumScraper->scrape($parsedDate));
-
-        if ($cacheable) {
-            $this->cache->set($cacheKey, $result);
-        }
-
-        return $result;
+        /** @var array<int<1, 24>, non-empty-string> */
+        return $this->retryPolicy->run(fn(): array => $this->stadiumScraper->scrape($parsedDate, $forceRefresh));
     }
 
     /**
@@ -504,64 +447,8 @@ final class Scraper
 
         $parsedDate = Carbon::parse($date);
 
-        return $this->fetch(
-            'result',
-            $parsedDate,
-            $stadiumNumber,
-            $raceNumber,
-            fn(): array => $this->resultScraper->scrape($parsedDate, $stadiumNumber, $raceNumber),
-            forceRefresh: $forceRefresh,
+        return $this->retryPolicy->run(
+            fn(): array => $this->resultScraper->scrape($parsedDate, $stadiumNumber, $raceNumber, $forceRefresh),
         );
-    }
-
-    /**
-     * Shared cache/rate-limit/retry pipeline every scrape*() method routes
-     * through: a cache hit skips both the network call and the rate
-     * limiter entirely; a miss fetches with retry, and (when the
-     * cache policy allows it) stores the result forever.
-     *
-     * $forceRefresh skips the cache read (forcing a live fetch) while still
-     * writing the fresh result back to the cache when the policy allows it,
-     * overwriting whatever was there. This is the escape hatch for the rare
-     * case where boatrace.jp corrects an already-finalized past race.
-     *
-     * @param non-empty-string $type
-     * @param \Carbon\CarbonInterface $date
-     * @param int<1, 24> $stadiumNumber
-     * @param int<1, 12> $raceNumber
-     * @param callable(): array<non-empty-string, mixed> $fetch
-     * @param ?non-empty-string $betType
-     * @param bool $forceRefresh
-     * @return array<non-empty-string, mixed>
-     */
-    private function fetch(
-        string $type,
-        CarbonInterface $date,
-        int $stadiumNumber,
-        int $raceNumber,
-        callable $fetch,
-        ?string $betType = null,
-        bool $forceRefresh = false,
-    ): array {
-        $cacheKey = CacheKeyFactory::make($type, $date, $stadiumNumber, $raceNumber, $betType);
-        $cacheable = $this->cachePolicy->isCacheable($type, $date);
-
-        if ($cacheable && !$forceRefresh) {
-            /** @var ?array<non-empty-string, mixed> $cached */
-            $cached = $this->cache->get($cacheKey);
-
-            if ($cached !== null) {
-                return $cached;
-            }
-        }
-
-        /** @var array<non-empty-string, mixed> $result */
-        $result = $this->retryPolicy->run($fetch);
-
-        if ($cacheable) {
-            $this->cache->set($cacheKey, $result);
-        }
-
-        return $result;
     }
 }
