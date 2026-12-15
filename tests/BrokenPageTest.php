@@ -25,9 +25,23 @@ use Symfony\Component\HttpClient\Response\MockResponse;
  */
 final class BrokenPageTest extends TestCase
 {
+    /**
+     * @psalm-suppress PropertyNotSetInConstructor
+     */
+    private string $root;
+
+    /**
+     * @return void
+     */
+    #[\Override]
+    protected function tearDown(): void
+    {
+        TemporaryDirectory::remove($this->root);
+    }
+
     public function testScrapeResultThrowsAndArchivesNothingWhenThePageIsBroken(): void
     {
-        $archive = new FilesystemPageArchive(sys_get_temp_dir() . '/bvp-scraper-broken-page-test-' . uniqid());
+        $archive = new FilesystemPageArchive($this->root = sys_get_temp_dir() . '/bvp-scraper-broken-page-test-' . uniqid());
 
         $brokenHtml = '<html><body>ただいまメンテナンス中です</body></html>';
         $httpBrowser = new HttpBrowser(new MockHttpClient(new MockResponse($brokenHtml)));

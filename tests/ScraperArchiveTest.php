@@ -59,6 +59,7 @@ final class ScraperArchiveTest extends TestCase
     protected function tearDown(): void
     {
         Carbon::setTestNow();
+        TemporaryDirectory::remove($this->root);
     }
 
     /**

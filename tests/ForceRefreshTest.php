@@ -23,11 +23,25 @@ use PHPUnit\Framework\TestCase;
 final class ForceRefreshTest extends TestCase
 {
     /**
+     * @psalm-suppress PropertyNotSetInConstructor
+     */
+    private string $root;
+
+    /**
+     * @return void
+     */
+    #[\Override]
+    protected function tearDown(): void
+    {
+        TemporaryDirectory::remove($this->root);
+    }
+
+    /**
      * @return void
      */
     public function testForceRefreshFetchesAgainAndOverwritesTheArchivedPage(): void
     {
-        $archive = new FilesystemPageArchive(sys_get_temp_dir() . '/bvp-scraper-force-refresh-test-' . uniqid());
+        $archive = new FilesystemPageArchive($this->root = sys_get_temp_dir() . '/bvp-scraper-force-refresh-test-' . uniqid());
         $key = PageKey::forRace(Carbon::parse('2017-03-31'), Page::Raceresult, 24, 1);
         $archive->put($key, (string) file_get_contents(__DIR__ . '/fixtures/raceresult-20260729-17-11.html'));
         $scraper = new Scraper(httpBrowser: MockBrowser::create(), rateLimiter: new SpyRateLimiter(), archive: $archive);
