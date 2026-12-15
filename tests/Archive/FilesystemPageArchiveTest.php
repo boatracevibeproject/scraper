@@ -1,0 +1,147 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BVP\Scraper\Tests\Archive;
+
+use BVP\Scraper\Archive\FilesystemPageArchive;
+use BVP\Scraper\Archive\Page;
+use BVP\Scraper\Archive\PageArchiveException;
+use BVP\Scraper\Archive\PageKey;
+use Carbon\CarbonImmutable as Carbon;
+use PHPUnit\Framework\TestCase;
+use RuntimeException;
+
+/**
+ * @author shimomo
+ */
+final class FilesystemPageArchiveTest extends TestCase
+{
+    /**
+     * @psalm-suppress PropertyNotSetInConstructor
+     */
+    private string $root;
+
+    #[\Override]
+    protected function setUp(): void
+    {
+        $this->root = sys_get_temp_dir() . '/bvp-scraper-archive-test-' . uniqid();
+    }
+
+    #[\Override]
+    protected function tearDown(): void
+    {
+        $this->remove($this->root);
+        $this->remove($this->root . '-file');
+    }
+
+    public function testPlacesRacePagesUnderDateStadiumAndRaceFolders(): void
+    {
+        $this->assertSame($this->root . '/2026/12/14/24/01/racelist.html.gz', (new FilesystemPageArchive($this->root))->pathFor($this->key()));
+    }
+
+    public function testPlacesTheStadiumIndexUnderTheDateFolder(): void
+    {
+        $key = PageKey::forStadiumIndex(Carbon::parse('2026-12-14'));
+        $this->assertSame($this->root . '/2026/12/14/index.html.gz', (new FilesystemPageArchive($this->root))->pathFor($key));
+    }
+
+    public function testIgnoresATrailingSlashOnTheRoot(): void
+    {
+        $this->assertSame($this->root . '/2026/12/14/24/01/racelist.html.gz', (new FilesystemPageArchive($this->root . '/'))->pathFor($this->key()));
+    }
+
+    public function testReturnsNullForAPageNeverStored(): void
+    {
+        $this->assertNull((new FilesystemPageArchive($this->root))->get($this->key()));
+    }
+
+    public function testReturnsTheStoredBytesUnchanged(): void
+    {
+        $html = (string) file_get_contents(__DIR__ . '/../fixtures/racelist-20170331-24-1.html');
+        $archive = new FilesystemPageArchive($this->root);
+        $archive->put($this->key(), $html);
+        $this->assertSame($html, $archive->get($this->key()));
+    }
+
+    public function testStoresPlainGzipThatOtherToolsCanRead(): void
+    {
+        $archive = new FilesystemPageArchive($this->root);
+        $archive->put($this->key(), '<html>出走表</html>');
+        $this->assertSame('<html>出走表</html>', gzdecode((string) file_get_contents($archive->pathFor($this->key()))));
+    }
+
+    public function testLeavesOnlyThePageFileBehind(): void
+    {
+        $archive = new FilesystemPageArchive($this->root);
+        $archive->put($this->key(), '<html>a</html>');
+        $archive->put($this->key(), '<html>b</html>');
+        $this->assertSame(['racelist.html.gz'], array_values(array_diff((array) scandir(dirname($archive->pathFor($this->key()))), ['.', '..'])));
+        $this->assertSame('<html>b</html>', $archive->get($this->key()));
+    }
+
+    public function testCreatesTheRootWhenMissing(): void
+    {
+        new FilesystemPageArchive($this->root);
+        $this->assertDirectoryExists($this->root);
+    }
+
+    public function testRejectsARootThatCannotBeCreated(): void
+    {
+        touch($this->root . '-file');
+        $this->expectException(PageArchiveException::class);
+        new FilesystemPageArchive($this->root . '-file/archive');
+    }
+
+    public function testThrowsWhenAPageCannotBeWritten(): void
+    {
+        $archive = new FilesystemPageArchive($this->root);
+        touch($this->root . '/2026');
+        $this->expectException(PageArchiveException::class);
+        $archive->put($this->key(), '<html></html>');
+    }
+
+    public function testThrowsWhenAStoredPageIsNotGzip(): void
+    {
+        $archive = new FilesystemPageArchive($this->root);
+        mkdir(dirname($archive->pathFor($this->key())), 0777, true);
+        file_put_contents($archive->pathFor($this->key()), 'not gzip');
+        $this->expectException(PageArchiveException::class);
+        $archive->get($this->key());
+    }
+
+    public function testArchiveFailuresAreNotRetriedAsFetchFailures(): void
+    {
+        $this->assertNotInstanceOf(RuntimeException::class, new PageArchiveException('x'));
+    }
+
+    /**
+     * @return \BVP\Scraper\Archive\PageKey
+     */
+    private function key(): PageKey
+    {
+        return PageKey::forRace(Carbon::parse('2026-12-14'), Page::Racelist, 24, 1);
+    }
+
+    /**
+     * @param string $path
+     * @return void
+     */
+    private function remove(string $path): void
+    {
+        if (is_file($path) || is_link($path)) {
+            unlink($path);
+            return;
+        }
+
+        if (!is_dir($path)) {
+            return;
+        }
+
+        foreach (array_diff((array) scandir($path), ['.', '..']) as $entry) {
+            $this->remove($path . '/' . (string) $entry);
+        }
+
+        rmdir($path);
+    }
+}
