@@ -19,7 +19,8 @@ interface Scraper
      * @param \Carbon\CarbonInterface $date
      * @param int<1, 24> $stadiumNumber
      * @param int<1, 12> $raceNumber
+     * @param bool $forceRefresh
      * @return array<non-empty-string, mixed>
      */
-    public function scrape(CarbonInterface $date, int $stadiumNumber, int $raceNumber): array;
+    public function scrape(CarbonInterface $date, int $stadiumNumber, int $raceNumber, bool $forceRefresh = false): array;
 }

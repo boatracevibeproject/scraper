@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BVP\Scraper\Scrapers;
 
+use BVP\Scraper\Archive\PageKey;
 use BVP\Scraper\Contracts\StadiumScraper as StadiumScraperContract;
 use BVP\Scraper\Converters\Converter;
 use BVP\Scraper\Enums\Stadium;
@@ -17,14 +18,13 @@ final class StadiumScraper extends BaseScraper implements StadiumScraperContract
 {
     /**
      * @param \Carbon\CarbonInterface $date
+     * @param bool $forceRefresh
      * @return array<int<1, 24>, non-empty-string>
      */
     #[\Override]
-    public function scrape(CarbonInterface $date): array
+    public function scrape(CarbonInterface $date, bool $forceRefresh = false): array
     {
-        $scraperFormat = '%s/owpc/pc/race/index?hd=%s';
-        $scraperUrl = sprintf($scraperFormat, $this->baseUrl, $date->format('Ymd'));
-        $scraper = $this->requestAndAssertPage('GET', $scraperUrl);
+        $scraper = $this->fetchPage(PageKey::forStadiumIndex($date), $forceRefresh);
         $scraper = $scraper->filter('.table1')->eq(0);
         $scraper = $scraper->filter('table tbody td.is-arrow1.is-fBold.is-fs15');
 

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace BVP\Scraper\Scrapers;
 
+use BVP\Scraper\Archive\Page;
+use BVP\Scraper\Archive\PageKey;
 use BVP\Scraper\Contracts\Scraper;
 use BVP\Scraper\Filters\Filter;
 use BVP\Scraper\Filters\WindDirectionFilter;
@@ -51,14 +53,13 @@ final class PreviewScraper extends BaseScraper implements Scraper
      * @param \Carbon\CarbonInterface $date
      * @param int<1, 24> $stadiumNumber
      * @param int<1, 12> $raceNumber
+     * @param bool $forceRefresh
      * @return array<non-empty-string, mixed>
      */
     #[\Override]
-    public function scrape(CarbonInterface $date, int $stadiumNumber, int $raceNumber): array
+    public function scrape(CarbonInterface $date, int $stadiumNumber, int $raceNumber, bool $forceRefresh = false): array
     {
-        $scraperFormat = '%s/owpc/pc/race/beforeinfo?hd=%s&jcd=%02d&rno=%d';
-        $scraperUrl = sprintf($scraperFormat, $this->baseUrl, $date->format('Ymd'), $stadiumNumber, $raceNumber);
-        $scraper = $this->requestAndAssertPage('GET', $scraperUrl);
+        $scraper = $this->fetchPage(PageKey::forRace($date, Page::Beforeinfo, $stadiumNumber, $raceNumber), $forceRefresh);
 
         $levelFormat = '%s/div[2]/div[3]/ul/li';
         $levelXPath = sprintf($levelFormat, $this->baseXPath);

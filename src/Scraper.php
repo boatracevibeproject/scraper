@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace BVP\Scraper;
 
+use BVP\Scraper\Archive\DateBasedArchivePolicy;
+use BVP\Scraper\Archive\NullPageArchive;
+use BVP\Scraper\Archive\PageFetcher;
 use BVP\Scraper\Caching\CacheFactory;
 use BVP\Scraper\Caching\CacheKeyFactory;
 use BVP\Scraper\Caching\CachePolicyInterface;
@@ -20,6 +23,7 @@ use BVP\Scraper\Scrapers\StadiumScraper;
 use BVP\Scraper\Validators\Validator;
 use Carbon\CarbonImmutable as Carbon;
 use Carbon\CarbonInterface;
+use Psr\Log\NullLogger;
 use Psr\SimpleCache\CacheInterface;
 use Symfony\Component\BrowserKit\HttpBrowser;
 
@@ -89,11 +93,19 @@ final class Scraper
         $this->httpBrowser = $httpBrowser ?? HttpBrowserFactory::create();
         $this->cache = $cache ?? CacheFactory::createDefault();
 
-        $this->resultScraper = new ResultScraper($this->httpBrowser);
-        $this->stadiumScraper = new StadiumScraper($this->httpBrowser);
-        $this->programScraper = new ProgramScraper($this->httpBrowser);
-        $this->previewScraper = new PreviewScraper($this->httpBrowser);
-        $this->oddsScraper = new OddsScraper($this->httpBrowser, $this->rateLimiter);
+        $pageFetcher = new PageFetcher(
+            $this->httpBrowser,
+            $this->rateLimiter,
+            new NullPageArchive(),
+            new DateBasedArchivePolicy(),
+            new NullLogger(),
+        );
+
+        $this->resultScraper = new ResultScraper($pageFetcher);
+        $this->stadiumScraper = new StadiumScraper($pageFetcher);
+        $this->programScraper = new ProgramScraper($pageFetcher);
+        $this->previewScraper = new PreviewScraper($pageFetcher);
+        $this->oddsScraper = new OddsScraper($pageFetcher);
     }
 
     /**
@@ -464,8 +476,6 @@ final class Scraper
             }
         }
 
-        $this->rateLimiter->throttle();
-
         /** @var array<int<1, 24>, non-empty-string> $result */
         $result = $this->retryPolicy->run(fn(): array => $this->stadiumScraper->scrape($parsedDate));
 
@@ -507,7 +517,7 @@ final class Scraper
     /**
      * Shared cache/rate-limit/retry pipeline every scrape*() method routes
      * through: a cache hit skips both the network call and the rate
-     * limiter entirely; a miss throttles, fetches with retry, and (when the
+     * limiter entirely; a miss fetches with retry, and (when the
      * cache policy allows it) stores the result forever.
      *
      * $forceRefresh skips the cache read (forcing a live fetch) while still
@@ -544,8 +554,6 @@ final class Scraper
                 return $cached;
             }
         }
-
-        $this->rateLimiter->throttle();
 
         /** @var array<non-empty-string, mixed> $result */
         $result = $this->retryPolicy->run($fetch);

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace BVP\Scraper\Tests\Scrapers;
 
 use BVP\Scraper\Scrapers\StadiumScraper;
-use BVP\Scraper\Tests\MockBrowser;
+use BVP\Scraper\Tests\TestPageFetcher;
 use Carbon\CarbonImmutable as Carbon;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
 use PHPUnit\Framework\TestCase;
@@ -34,9 +34,7 @@ final class StadiumScraperTest extends TestCase
     #[\Override]
     protected function setUp(): void
     {
-        $this->scraper = new StadiumScraper(
-            MockBrowser::create()
-        );
+        $this->scraper = new StadiumScraper(TestPageFetcher::create());
     }
 
     /**
@@ -68,9 +66,7 @@ final class StadiumScraperTest extends TestCase
      */
     public function testScrapeDropsAStadiumItCannotRecognise(): void
     {
-        $scraper = new StadiumScraper(
-            MockBrowser::create('index-unknown-stadium.html')
-        );
+        $scraper = new StadiumScraper(TestPageFetcher::create('index-unknown-stadium.html'));
 
         $stadiums = $scraper->scrape(Carbon::parse('2017-03-31'));
 
