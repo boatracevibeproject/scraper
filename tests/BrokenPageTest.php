@@ -25,7 +25,7 @@ use Symfony\Component\HttpClient\Response\MockResponse;
  */
 final class BrokenPageTest extends TestCase
 {
-    public function testScrapeResultThrowsAndAndArchivesNothingWhenThePageIsBroken(): void
+    public function testScrapeResultThrowsAndArchivesNothingWhenThePageIsBroken(): void
     {
         $archive = new FilesystemPageArchive(sys_get_temp_dir() . '/bvp-scraper-broken-page-test-' . uniqid());
 
