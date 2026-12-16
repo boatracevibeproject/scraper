@@ -23,17 +23,25 @@ final class FilesystemPageArchiveTest extends TestCase
      */
     private string $root;
 
+    /**
+     * @psalm-suppress PropertyNotSetInConstructor
+     */
+    private string $workingDirectory;
+
     #[\Override]
     protected function setUp(): void
     {
         $this->root = sys_get_temp_dir() . '/bvp-scraper-archive-test-' . uniqid();
+        $this->workingDirectory = (string) getcwd();
     }
 
     #[\Override]
     protected function tearDown(): void
     {
+        chdir($this->workingDirectory);
         TemporaryDirectory::remove($this->root);
         TemporaryDirectory::remove($this->root . '-file');
+        TemporaryDirectory::remove($this->root . '-link');
     }
 
     public function testPlacesRacePagesUnderDateStadiumAndRaceFolders(): void
@@ -79,6 +87,26 @@ final class FilesystemPageArchiveTest extends TestCase
         $archive->put($this->key(), '<html>b</html>');
         $this->assertSame(['racelist.html.gz'], array_values(array_diff((array) scandir(dirname($archive->pathFor($this->key()))), ['.', '..'])));
         $this->assertSame('<html>b</html>', $archive->get($this->key()));
+    }
+
+    public function testStoresPagesUnderARelativeRoot(): void
+    {
+        mkdir($this->root);
+        chdir($this->root);
+        $archive = new FilesystemPageArchive('archive');
+        $archive->put($this->key(), '<html>相対パス</html>');
+        $this->assertSame('<html>相対パス</html>', $archive->get($this->key()));
+        $this->assertFileExists($this->root . '/archive/2026/12/14/24/01/racelist.html.gz');
+    }
+
+    public function testStoresPagesUnderARootReachedThroughASymbolicLink(): void
+    {
+        mkdir($this->root);
+        symlink($this->root, $this->root . '-link');
+        $archive = new FilesystemPageArchive($this->root . '-link');
+        $archive->put($this->key(), '<html>リンク</html>');
+        $this->assertSame('<html>リンク</html>', $archive->get($this->key()));
+        $this->assertFileExists($this->root . '/2026/12/14/24/01/racelist.html.gz');
     }
 
     public function testCreatesTheRootWhenMissing(): void

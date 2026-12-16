@@ -106,8 +106,10 @@ final class FilesystemPageArchive implements PageArchiveInterface
 
         // tempnam() falls back to the system temp directory when it cannot
         // create the file in $directory, and a rename() from there would not
-        // be atomic.
-        if (dirname($temporary) !== $directory) {
+        // be atomic. It returns a resolved absolute path, so compare resolved
+        // paths: a relative root or one reached through a link must still match.
+        $resolvedDirectory = realpath($directory);
+        if ($resolvedDirectory === false || realpath(dirname($temporary)) !== $resolvedDirectory) {
             @unlink($temporary);
             throw new PageArchiveException(sprintf('Cannot create a temporary file in: %s', $directory));
         }
