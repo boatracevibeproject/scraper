@@ -128,6 +128,44 @@ final class FilesystemPageArchiveTest extends TestCase
         $this->assertSame(0666 & ~umask(), (int) fileperms($archive->pathFor($this->key())) & 0777);
     }
 
+    public function testKeepsTheTemporaryDirectoryArchiveInAFolderOfTheUsersOwn(): void
+    {
+        mkdir($this->root);
+        $folder = $this->root . '/bvp-scraper-archive-' . (int) fileowner($this->root);
+        $this->assertSame($folder . '/2026/12/14/24/01/racelist.html.gz', FilesystemPageArchive::inTemporaryDirectory($this->root)->pathFor($this->key()));
+        clearstatcache();
+        $this->assertSame(0700, (int) fileperms($folder) & 0777);
+        $this->assertSame([basename($folder)], array_values(array_diff((array) scandir($this->root), ['.', '..'])));
+        FilesystemPageArchive::inTemporaryDirectory($this->root);
+    }
+
+    public function testRefusesATemporaryDirectoryArchiveOthersCanWriteTo(): void
+    {
+        mkdir($this->root);
+        $folder = $this->root . '/bvp-scraper-archive-' . (int) fileowner($this->root);
+        mkdir($folder);
+        chmod($folder, 0777);
+        try {
+            FilesystemPageArchive::inTemporaryDirectory($this->root);
+            $this->fail('Expected PageArchiveException.');
+        } catch (PageArchiveException $exception) {
+            $this->assertStringContainsString('Other users can write', $exception->getMessage());
+        }
+    }
+
+    public function testRefusesALinkInPlaceOfTheTemporaryDirectoryArchive(): void
+    {
+        mkdir($this->root);
+        mkdir($this->root . '-link', 0700);
+        symlink($this->root . '-link', $this->root . '/bvp-scraper-archive-' . (int) fileowner($this->root));
+        try {
+            FilesystemPageArchive::inTemporaryDirectory($this->root);
+            $this->fail('Expected PageArchiveException.');
+        } catch (PageArchiveException $exception) {
+            $this->assertStringContainsString('link', $exception->getMessage());
+        }
+    }
+
     public function testCreatesTheRootWhenMissing(): void
     {
         new FilesystemPageArchive($this->root);

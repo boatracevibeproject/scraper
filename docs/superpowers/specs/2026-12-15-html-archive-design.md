@@ -142,9 +142,13 @@ boatrace-php は 5 パッケージのモノレポで、PHP-DI のコンテナと
   継承しない。`PageArchiveInterface` の契約として「`get()` / `put()` の失敗はこの例外で知らせる」と書く
 - `NullPageArchive`: 何も保存せず、常に null を返す。保存したくない利用者とテスト用
 - `Scraper` の引数を省略したときの既定値は、一時ディレクトリの下の
-  `FilesystemPageArchive`（`sys_get_temp_dir()` 配下の `bvp-scraper-archive`）。
+  `FilesystemPageArchive`（`sys_get_temp_dir()` 配下の `bvp-scraper-archive-{ユーザー ID}`）。
   v10 で「既定でファイルに保存する」と決めた方針（別々のプロセスで取り込んでも効く）を引き継ぐ。
   README では、消えない場所を明示して渡すよう勧める
+  - PR #22 のレビューを受けて利用者が決めた（A）: 一時ディレクトリはほかのユーザーと共用のことが多いので、
+    ユーザーごとのフォルダを本人だけが読み書きできる権限（0700）で作る。リンク、ほかのユーザーのもの、
+    ほかのユーザーが書き込めるもののときは `PageArchiveException` を投げる。Windows は一時ディレクトリが
+    ユーザーごとなので確かめない
 
 ### 3. 取得の流れ
 

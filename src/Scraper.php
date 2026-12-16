@@ -91,7 +91,7 @@ final class Scraper
         $pageFetcher = new PageFetcher(
             $this->httpBrowser,
             $this->rateLimiter,
-            $archive ?? new FilesystemPageArchive(sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'bvp-scraper-archive'),
+            $archive ?? FilesystemPageArchive::inTemporaryDirectory(),
             $archivePolicy,
             $logger,
         );

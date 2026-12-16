@@ -37,6 +37,76 @@ final class FilesystemPageArchive implements PageArchiveInterface
     }
 
     /**
+     * The archive Scraper uses when none is given: a folder of the current
+     * user's own under the temp directory. On Unix the temp directory is
+     * shared by every user, and whoever controls the folder controls the
+     * pages the scraper returns, so the folder is named after the user,
+     * created for the user alone, and refused when it is a link, belongs to
+     * someone else or others can write to it.
+     *
+     * @param string|null $temporaryDirectory defaults to sys_get_temp_dir()
+     * @return self
+     * @throws \BVP\Scraper\Archive\PageArchiveException
+     */
+    public static function inTemporaryDirectory(?string $temporaryDirectory = null): self
+    {
+        $temporaryDirectory = rtrim($temporaryDirectory ?? sys_get_temp_dir(), '/\\');
+
+        // Windows gives each user a temp directory of their own.
+        if (PHP_OS_FAMILY === 'Windows') {
+            return new self($temporaryDirectory . DIRECTORY_SEPARATOR . 'bvp-scraper-archive');
+        }
+
+        $userId = self::currentUserId($temporaryDirectory);
+        $rootDirectory = sprintf('%s/bvp-scraper-archive-%d', $temporaryDirectory, $userId);
+
+        // A failure here (someone else made it first, say) is caught below.
+        if (!is_link($rootDirectory) && !is_dir($rootDirectory)) {
+            @mkdir($rootDirectory, 0700);
+        }
+
+        clearstatcache(true, $rootDirectory);
+
+        if (is_link($rootDirectory) || !is_dir($rootDirectory)) {
+            throw new PageArchiveException(sprintf('The archive root directory is a link or not a directory: %s', $rootDirectory));
+        }
+
+        if (@fileowner($rootDirectory) !== $userId) {
+            throw new PageArchiveException(sprintf('The archive root directory belongs to another user: %s', $rootDirectory));
+        }
+
+        if (((int) @fileperms($rootDirectory) & 0022) !== 0) {
+            throw new PageArchiveException(sprintf('Other users can write to the archive root directory: %s', $rootDirectory));
+        }
+
+        return new self($rootDirectory);
+    }
+
+    /**
+     * ext-posix is not always installed, so read the owner of a new file.
+     *
+     * @param string $temporaryDirectory
+     * @return int
+     * @throws \BVP\Scraper\Archive\PageArchiveException
+     */
+    private static function currentUserId(string $temporaryDirectory): int
+    {
+        $probe = @tempnam($temporaryDirectory, 'bvp-scraper-');
+        if ($probe === false) {
+            throw new PageArchiveException(sprintf('Cannot create a file in the temporary directory: %s', $temporaryDirectory));
+        }
+
+        $userId = @fileowner($probe);
+        @unlink($probe);
+
+        if ($userId === false) {
+            throw new PageArchiveException(sprintf('Cannot tell who owns a file in the temporary directory: %s', $temporaryDirectory));
+        }
+
+        return $userId;
+    }
+
+    /**
      * @param \BVP\Scraper\Archive\PageKey $key
      * @return string
      */

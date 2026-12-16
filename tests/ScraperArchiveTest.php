@@ -295,11 +295,15 @@ final class ScraperArchiveTest extends TestCase
     /**
      * @return void
      */
-    public function testDefaultsToAnArchiveUnderTheSystemTempDirectory(): void
+    public function testDefaultsToAnArchiveOfTheUsersOwnUnderTheSystemTempDirectory(): void
     {
         new Scraper(httpBrowser: MockBrowser::create());
 
-        $this->assertDirectoryExists(sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'bvp-scraper-archive');
+        $probe = (string) tempnam(sys_get_temp_dir(), 'bvp-scraper-test-');
+        $userId = (int) fileowner($probe);
+        unlink($probe);
+
+        $this->assertDirectoryExists(sys_get_temp_dir() . '/bvp-scraper-archive-' . $userId);
     }
 
     /**
