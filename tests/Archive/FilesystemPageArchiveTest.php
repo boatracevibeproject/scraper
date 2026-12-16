@@ -109,6 +109,25 @@ final class FilesystemPageArchiveTest extends TestCase
         $this->assertFileExists($this->root . '/2026/12/14/24/01/racelist.html.gz');
     }
 
+    public function testReplacesALinkAtThePagePathWithoutWritingThroughIt(): void
+    {
+        $archive = new FilesystemPageArchive($this->root);
+        mkdir(dirname($archive->pathFor($this->key())), 0777, true);
+        file_put_contents($this->root . '-file', 'outside');
+        symlink($this->root . '-file', $archive->pathFor($this->key()));
+        $archive->put($this->key(), '<html></html>');
+        $this->assertSame('outside', file_get_contents($this->root . '-file'));
+        $this->assertFalse(is_link($archive->pathFor($this->key())));
+    }
+
+    public function testGivesTheArchivedPageTheModeAPlainWriteWouldGet(): void
+    {
+        $archive = new FilesystemPageArchive($this->root);
+        $archive->put($this->key(), '<html></html>');
+        clearstatcache();
+        $this->assertSame(0666 & ~umask(), (int) fileperms($archive->pathFor($this->key())) & 0777);
+    }
+
     public function testCreatesTheRootWhenMissing(): void
     {
         new FilesystemPageArchive($this->root);

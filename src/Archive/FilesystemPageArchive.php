@@ -99,25 +99,21 @@ final class FilesystemPageArchive implements PageArchiveInterface
             throw new PageArchiveException(sprintf('Cannot compress the page: %s', $path));
         }
 
-        $temporary = @tempnam($directory, '.tmp-');
-        if ($temporary === false) {
+        // Create the temporary file exclusively ('x' refuses an existing name,
+        // a link included) next to the page, so that the rename() is atomic,
+        // and write through the handle, so that a link swapped in for it
+        // afterwards cannot redirect the write to a file outside the archive.
+        $temporary = sprintf('%s/.tmp-%s', $directory, bin2hex(random_bytes(8)));
+
+        $handle = @fopen($temporary, 'xb');
+        if ($handle === false) {
             throw new PageArchiveException(sprintf('Cannot create a temporary file in: %s', $directory));
         }
 
-        // tempnam() falls back to the system temp directory when it cannot
-        // create the file in $directory, and a rename() from there would not
-        // be atomic. It returns a resolved absolute path, so compare resolved
-        // paths: a relative root or one reached through a link must still match.
-        $resolvedDirectory = realpath($directory);
-        if ($resolvedDirectory === false || realpath(dirname($temporary)) !== $resolvedDirectory) {
-            @unlink($temporary);
-            throw new PageArchiveException(sprintf('Cannot create a temporary file in: %s', $directory));
-        }
+        $written = @fwrite($handle, $compressed);
+        $closed = @fclose($handle);
 
-        // tempnam() creates the file as 0600; give it the mode a plain write would get.
-        @chmod($temporary, 0666 & ~umask());
-
-        if (@file_put_contents($temporary, $compressed) === false || !@rename($temporary, $path)) {
+        if ($written !== strlen($compressed) || !$closed || !@rename($temporary, $path)) {
             @unlink($temporary);
             throw new PageArchiveException(sprintf('Cannot write the archived page: %s', $path));
         }
