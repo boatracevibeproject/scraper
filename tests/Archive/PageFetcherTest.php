@@ -170,9 +170,34 @@ final class PageFetcherTest extends TestCase
         $this->assertSame(LogLevel::WARNING, $record['level']);
         $this->assertStringContainsString('2017-03-31 stadium 24 race 1 racelist', $record['message']);
         $this->assertStringContainsString('disk full', $record['message']);
+        $this->assertStringContainsString('fetched again next time', $record['message']);
         $this->assertInstanceOf(PageArchiveException::class, $record['context']['exception']);
         unset($record['context']['exception']);
         $this->assertSame(['date' => '2017-03-31', 'page' => 'racelist', 'stadium_number' => 24, 'race_number' => 1], $record['context']);
+    }
+
+    public function testWarnsThatTheEarlierCopyIsStillServedWhenARefreshCannotBeArchived(): void
+    {
+        $archive = new class implements PageArchiveInterface {
+            #[\Override]
+            public function get(PageKey $key): ?string
+            {
+                return '<html>前の出走表</html>';
+            }
+
+            #[\Override]
+            public function put(PageKey $key, string $html): void
+            {
+                throw new PageArchiveException('disk full');
+            }
+        };
+        $this->fetcher(self::PAGE, $archive)->fetch($this->pastKey(), self::URL, self::SKELETON, forceRefresh: true);
+        $this->assertCount(1, $this->logger->records);
+        $message = $this->logger->records[0]['message'];
+        $this->assertStringNotContainsString('fetched again next time', $message);
+        $this->assertStringContainsString('still served', $message);
+        $this->assertStringContainsString('forceRefresh', $message);
+        $this->assertStringContainsString('disk full', $message);
     }
 
     public function testFetchesAgainAndWarnsWhenTheArchiveCannotRead(): void

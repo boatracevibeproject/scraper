@@ -87,7 +87,7 @@ final class PageFetcher
         }
 
         if ($archivable && $this->httpBrowser->getInternalResponse()->getStatusCode() === 200) {
-            $this->write($key, $html);
+            $this->write($key, $html, $forceRefresh);
         }
 
         return $crawler;
@@ -112,17 +112,25 @@ final class PageFetcher
     }
 
     /**
+     * A failed refresh leaves any earlier copy in the archive, and that copy
+     * is what later calls read, so the warning must not promise a refetch.
+     *
      * @param \BVP\Scraper\Archive\PageKey $key
      * @param string $html
+     * @param bool $forceRefresh
      * @return void
      */
-    private function write(PageKey $key, string $html): void
+    private function write(PageKey $key, string $html, bool $forceRefresh): void
     {
         try {
             $this->archive->put($key, $html);
         } catch (PageArchiveException $exception) {
+            $format = $forceRefresh
+                ? 'Could not archive the refetched page (%s); any copy archived before is kept and still served, so refetch it with forceRefresh once the archive is fixed: %s'
+                : 'Could not archive the fetched page (%s); it will be fetched again next time: %s';
+
             $this->logger->warning(
-                sprintf('Could not archive the fetched page (%s); it will be fetched again next time: %s', $key->describe(), $exception->getMessage()),
+                sprintf($format, $key->describe(), $exception->getMessage()),
                 $key->toContext() + ['exception' => $exception],
             );
         }
