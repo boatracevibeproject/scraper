@@ -173,7 +173,11 @@ final class FilesystemPageArchive implements PageArchiveInterface
         // a link included) next to the page, so that the rename() is atomic,
         // and write through the handle, so that a link swapped in for it
         // afterwards cannot redirect the write to a file outside the archive.
-        $temporary = sprintf('%s/.tmp-%s', $directory, bin2hex(random_bytes(8)));
+        try {
+            $temporary = sprintf('%s/.tmp-%s', $directory, bin2hex(random_bytes(8)));
+        } catch (\Random\RandomException $exception) {
+            throw new PageArchiveException(sprintf('Cannot name a temporary file in: %s', $directory), 0, $exception);
+        }
 
         $handle = @fopen($temporary, 'xb');
         if ($handle === false) {
