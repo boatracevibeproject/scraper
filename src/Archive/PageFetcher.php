@@ -47,7 +47,7 @@ final class PageFetcher
      * forever. Throwing \RuntimeException here lets RetryPolicy retry the
      * fetch, and if attempts are exhausted, the exception propagates before
      * anything is written to the archive. A response that has the skeleton but
-     * is not HTTP 200 is returned as is, but not saved.
+     * is not HTTP 200 is returned as is, but not saved, and a warning is logged.
      *
      * @param \BVP\Scraper\Archive\PageKey $key
      * @param string $url
@@ -86,8 +86,14 @@ final class PageFetcher
             );
         }
 
-        if ($archivable && $this->httpBrowser->getInternalResponse()->getStatusCode() === 200) {
-            $this->write($key, $html, $forceRefresh);
+        if ($archivable) {
+            $statusCode = $this->httpBrowser->getInternalResponse()->getStatusCode();
+
+            if ($statusCode === 200) {
+                $this->write($key, $html, $forceRefresh);
+            } else {
+                $this->warnNotArchived($key, $statusCode, $forceRefresh);
+            }
         }
 
         return $crawler;
@@ -134,6 +140,24 @@ final class PageFetcher
                 $key->toContext() + ['exception' => $exception],
             );
         }
+    }
+
+    /**
+     * @param \BVP\Scraper\Archive\PageKey $key
+     * @param int $statusCode
+     * @param bool $forceRefresh
+     * @return void
+     */
+    private function warnNotArchived(PageKey $key, int $statusCode, bool $forceRefresh): void
+    {
+        $format = $forceRefresh
+            ? 'Did not archive the refetched page (%s) because the response was HTTP %d; any copy archived before is kept and still served, so refetch it with forceRefresh later.'
+            : 'Did not archive the fetched page (%s) because the response was HTTP %d; it will be fetched again next time.';
+
+        $this->logger->warning(
+            sprintf($format, $key->describe(), $statusCode),
+            $key->toContext() + ['status_code' => $statusCode],
+        );
     }
 
     /**

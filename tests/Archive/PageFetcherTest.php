@@ -73,18 +73,51 @@ final class PageFetcherTest extends TestCase
     public function testDoesNotArchiveAPageThatIsNotHttp200(): void
     {
         $archive = new InMemoryPageArchive();
+        $logger = new SpyLogger();
         $requests = 0;
         $client = new MockHttpClient(function () use (&$requests): MockResponse {
             $requests++;
 
             return new MockResponse(self::PAGE, ['http_code' => 503, 'response_headers' => ['content-type' => 'text/html; charset=UTF-8']]);
         });
-        $fetcher = new PageFetcher(new HttpBrowser($client), new SpyRateLimiter(), $archive, new DateBasedArchivePolicy(), new SpyLogger());
+        $fetcher = new PageFetcher(new HttpBrowser($client), new SpyRateLimiter(), $archive, new DateBasedArchivePolicy(), $logger);
         $crawler = $fetcher->fetch($this->pastKey(), self::URL, self::SKELETON);
         $this->assertSame('出走表', $crawler->filterXPath(self::SKELETON)->text());
         $this->assertNull($archive->get($this->pastKey()));
+        $this->assertCount(1, $logger->records);
+        $record = $logger->records[0];
+        $this->assertSame(LogLevel::WARNING, $record['level']);
+        $this->assertStringContainsString('2017-03-31 stadium 24 race 1 racelist', $record['message']);
+        $this->assertStringContainsString('HTTP 503', $record['message']);
+        $this->assertStringContainsString('fetched again next time', $record['message']);
+        $this->assertSame(['date' => '2017-03-31', 'page' => 'racelist', 'stadium_number' => 24, 'race_number' => 1, 'status_code' => 503], $record['context']);
         $fetcher->fetch($this->pastKey(), self::URL, self::SKELETON);
         $this->assertSame(2, $requests);
+    }
+
+    public function testWarnsThatTheEarlierCopyIsStillServedWhenARefreshIsNotHttp200(): void
+    {
+        $archive = new InMemoryPageArchive();
+        $archive->put($this->pastKey(), '<html>前の出走表</html>');
+        $logger = new SpyLogger();
+        $client = new MockHttpClient(new MockResponse(self::PAGE, ['http_code' => 503, 'response_headers' => ['content-type' => 'text/html; charset=UTF-8']]));
+        $fetcher = new PageFetcher(new HttpBrowser($client), new SpyRateLimiter(), $archive, new DateBasedArchivePolicy(), $logger);
+        $fetcher->fetch($this->pastKey(), self::URL, self::SKELETON, forceRefresh: true);
+        $this->assertSame('<html>前の出走表</html>', $archive->get($this->pastKey()));
+        $this->assertCount(1, $logger->records);
+        $message = $logger->records[0]['message'];
+        $this->assertStringContainsString('HTTP 503', $message);
+        $this->assertStringNotContainsString('fetched again next time', $message);
+        $this->assertStringContainsString('still served', $message);
+    }
+
+    public function testDoesNotWarnAboutANonHttp200PageThatIsNotArchivable(): void
+    {
+        $logger = new SpyLogger();
+        $client = new MockHttpClient(new MockResponse(self::PAGE, ['http_code' => 503, 'response_headers' => ['content-type' => 'text/html; charset=UTF-8']]));
+        $fetcher = new PageFetcher(new HttpBrowser($client), new SpyRateLimiter(), new InMemoryPageArchive(), new DateBasedArchivePolicy(), $logger);
+        $fetcher->fetch(PageKey::forRace(Carbon::now('Asia/Tokyo'), Page::Racelist, 24, 1), self::URL, self::SKELETON);
+        $this->assertCount(0, $logger->records);
     }
 
     public function testNeverArchivesTodaysPage(): void
