@@ -23,5 +23,7 @@ jobs:
         run: |
           gh workflow enable audit.yml --repo $GITHUB_REPOSITORY
           gh workflow enable keepalive.yml --repo $GITHUB_REPOSITORY
+          gh workflow enable lint.yml --repo $GITHUB_REPOSITORY
           gh workflow enable psalm.yml --repo $GITHUB_REPOSITORY
+          gh workflow enable smoke.yml --repo $GITHUB_REPOSITORY
           gh workflow enable test.yml --repo $GITHUB_REPOSITORY
