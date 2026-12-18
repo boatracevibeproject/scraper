@@ -89,7 +89,7 @@ final class PageFetcherTest extends TestCase
         $this->assertSame(LogLevel::WARNING, $record['level']);
         $this->assertStringContainsString('2017-03-31 stadium 24 race 1 racelist', $record['message']);
         $this->assertStringContainsString('HTTP 503', $record['message']);
-        $this->assertStringContainsString('fetched again next time', $record['message']);
+        $this->assertStringContainsString('an earlier copy is served if one can be read, otherwise the page is fetched again', $record['message']);
         $this->assertSame(['date' => '2017-03-31', 'page' => 'racelist', 'stadium_number' => 24, 'race_number' => 1, 'status_code' => 503], $record['context']);
         $fetcher->fetch($this->pastKey(), self::URL, self::SKELETON);
         $this->assertSame(2, $requests);
@@ -107,8 +107,33 @@ final class PageFetcherTest extends TestCase
         $this->assertCount(1, $logger->records);
         $message = $logger->records[0]['message'];
         $this->assertStringContainsString('HTTP 503', $message);
-        $this->assertStringNotContainsString('fetched again next time', $message);
+        $this->assertStringNotContainsString('otherwise the page is fetched again', $message);
         $this->assertStringContainsString('still served', $message);
+    }
+
+    public function testDoesNotPromiseARefetchWhenAnUnreadableCopyIsLeftAndTheResponseIsNotHttp200(): void
+    {
+        $archive = new class implements PageArchiveInterface {
+            #[\Override]
+            public function get(PageKey $key): ?string
+            {
+                throw new PageArchiveException('temporarily unreadable');
+            }
+
+            #[\Override]
+            public function put(PageKey $key, string $html): void
+            {
+                throw new LogicException('A page that is not HTTP 200 must not be archived.');
+            }
+        };
+        $logger = new SpyLogger();
+        $client = new MockHttpClient(new MockResponse(self::PAGE, ['http_code' => 503, 'response_headers' => ['content-type' => 'text/html; charset=UTF-8']]));
+        $fetcher = new PageFetcher(new HttpBrowser($client), new SpyRateLimiter(), $archive, new DateBasedArchivePolicy(), $logger);
+        $fetcher->fetch($this->pastKey(), self::URL, self::SKELETON);
+        $this->assertCount(2, $logger->records);
+        $this->assertStringContainsString('temporarily unreadable', $logger->records[0]['message']);
+        $this->assertStringContainsString('HTTP 503', $logger->records[1]['message']);
+        $this->assertStringContainsString('an earlier copy is served if one can be read', $logger->records[1]['message']);
     }
 
     public function testDoesNotWarnAboutANonHttp200PageThatIsNotArchivable(): void
@@ -203,7 +228,7 @@ final class PageFetcherTest extends TestCase
         $this->assertSame(LogLevel::WARNING, $record['level']);
         $this->assertStringContainsString('2017-03-31 stadium 24 race 1 racelist', $record['message']);
         $this->assertStringContainsString('disk full', $record['message']);
-        $this->assertStringContainsString('fetched again next time', $record['message']);
+        $this->assertStringContainsString('an earlier copy is served if one can be read, otherwise the page is fetched again', $record['message']);
         $this->assertInstanceOf(PageArchiveException::class, $record['context']['exception']);
         unset($record['context']['exception']);
         $this->assertSame(['date' => '2017-03-31', 'page' => 'racelist', 'stadium_number' => 24, 'race_number' => 1], $record['context']);
@@ -227,7 +252,7 @@ final class PageFetcherTest extends TestCase
         $this->fetcher(self::PAGE, $archive)->fetch($this->pastKey(), self::URL, self::SKELETON, forceRefresh: true);
         $this->assertCount(1, $this->logger->records);
         $message = $this->logger->records[0]['message'];
-        $this->assertStringNotContainsString('fetched again next time', $message);
+        $this->assertStringNotContainsString('otherwise the page is fetched again', $message);
         $this->assertStringContainsString('still served', $message);
         $this->assertStringContainsString('forceRefresh', $message);
         $this->assertStringContainsString('disk full', $message);

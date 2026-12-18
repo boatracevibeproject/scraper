@@ -133,7 +133,7 @@ final class PageFetcher
         } catch (PageArchiveException $exception) {
             $format = $forceRefresh
                 ? 'Could not archive the refetched page (%s); any copy archived before is kept and still served, so refetch it with forceRefresh once the archive is fixed: %s'
-                : 'Could not archive the fetched page (%s); it will be fetched again next time: %s';
+                : 'Could not archive the fetched page (%s); next time an earlier copy is served if one can be read, otherwise the page is fetched again: %s';
 
             $this->logger->warning(
                 sprintf($format, $key->describe(), $exception->getMessage()),
@@ -152,7 +152,7 @@ final class PageFetcher
     {
         $format = $forceRefresh
             ? 'Did not archive the refetched page (%s) because the response was HTTP %d; any copy archived before is kept and still served, so refetch it with forceRefresh later.'
-            : 'Did not archive the fetched page (%s) because the response was HTTP %d; it will be fetched again next time.';
+            : 'Did not archive the fetched page (%s) because the response was HTTP %d; next time an earlier copy is served if one can be read, otherwise the page is fetched again.';
 
         $this->logger->warning(
             sprintf($format, $key->describe(), $statusCode),
