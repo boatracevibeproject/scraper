@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace BVP\Scraper\Tests;
 
 use BVP\Scraper\BatchScraper;
-use BVP\Scraper\Caching\CacheFactory;
-use BVP\Scraper\Caching\CacheKeyFactory;
+use BVP\Scraper\Archive\NullPageArchive;
 use BVP\Scraper\RateLimiting\RateLimiterInterface;
 use BVP\Scraper\Retry\RetryPolicy;
 use BVP\Scraper\Scraper;
@@ -23,9 +22,9 @@ use Throwable;
  * must be able to cost the caller that race only, not every stadium queued
  * behind it.
  *
- * The stadium index is pre-seeded into the cache so the grid resolves without
- * a network call; every race page below it then comes back broken, which is
- * what a maintenance window or a changed page structure looks like from here.
+ * The stadium index is served from its fixture (and not counted) so the grid
+ * resolves; every race page below it then comes back broken, which is what a
+ * maintenance window or a changed page structure looks like from here.
  *
  * @author shimomo
  */
@@ -39,7 +38,7 @@ final class BatchScraperFailureIsolationTest extends TestCase
     /**
      * @var list<int<1, 24>>
      */
-    private const array STADIUM_NUMBERS = [18, 22];
+    private const array STADIUM_NUMBERS = [18, 24];
 
     /**
      * @var list<int<1, 12>>
@@ -79,7 +78,7 @@ final class BatchScraperFailureIsolationTest extends TestCase
 
         $this->assertSame([
             [18, 1], [18, 2], [18, 3],
-            [22, 1], [22, 2], [22, 3],
+            [24, 1], [24, 2], [24, 3],
         ], $failures);
 
         $this->assertSame(6, $requestCount, 'Every race in the grid must still be attempted.');
@@ -88,14 +87,13 @@ final class BatchScraperFailureIsolationTest extends TestCase
 
     public function testStadiumResolutionStillThrowsEvenWithAHandler(): void
     {
-        // No cache seed this time, so the stadium index itself is the broken
-        // page. There is no grid to iterate, so isolation cannot apply.
+        // Here the stadium index itself is the broken page. There is no grid to iterate, so isolation cannot apply.
         $httpBrowser = new HttpBrowser(new MockHttpClient(new MockResponse(self::BROKEN_HTML)));
 
         $batchScraper = new BatchScraper(new Scraper(
             httpBrowser: $httpBrowser,
             rateLimiter: $this->makeRateLimiter(),
-            cache: CacheFactory::createDefault($this->makeCacheDirectory()),
+            archive: new NullPageArchive(),
             retryPolicy: new RetryPolicy(maxAttempts: 1, retryDelaySeconds: 0),
         ));
 
@@ -118,20 +116,21 @@ final class BatchScraperFailureIsolationTest extends TestCase
         $requestCount = 0;
 
         $mockHttpClient = new MockHttpClient(
-            static function () use (&$requestCount): MockResponse {
+            static function (string $method, string $url) use (&$requestCount): MockResponse {
+                if (str_contains($url, '/index?')) {
+                    return new MockResponse((string) file_get_contents(__DIR__ . '/fixtures/index-20170331.html'));
+                }
+
                 $requestCount++;
 
                 return new MockResponse(self::BROKEN_HTML);
             }
         );
 
-        $cache = CacheFactory::createDefault($this->makeCacheDirectory());
-        $cache->set(CacheKeyFactory::makeForStadium($this->date()), [18 => '徳山', 22 => '福岡']);
-
         return new BatchScraper(new Scraper(
             httpBrowser: new HttpBrowser($mockHttpClient),
             rateLimiter: $this->makeRateLimiter(),
-            cache: $cache,
+            archive: new NullPageArchive(),
             retryPolicy: new RetryPolicy(maxAttempts: 1, retryDelaySeconds: 0),
         ));
     }
@@ -141,8 +140,6 @@ final class BatchScraperFailureIsolationTest extends TestCase
      */
     private function date(): Carbon
     {
-        // Strictly in the past, so DateBasedCachePolicy treats both the
-        // stadium index and the races as cacheable.
         return Carbon::parse('2017-03-31');
     }
 
@@ -162,13 +159,5 @@ final class BatchScraperFailureIsolationTest extends TestCase
                 //
             }
         };
-    }
-
-    /**
-     * @return non-empty-string
-     */
-    private function makeCacheDirectory(): string
-    {
-        return sys_get_temp_dir() . '/bvp-scraper-batch-isolation-test-' . uniqid();
     }
 }

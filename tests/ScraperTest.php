@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BVP\Scraper\Tests;
 
+use BVP\Scraper\Archive\NullPageArchive;
 use BVP\Scraper\Scraper;
 use PHPUnit\Framework\TestCase;
 use ValueError;
@@ -26,7 +27,7 @@ final class ScraperTest extends TestCase
     #[\Override]
     protected function setUp(): void
     {
-        $this->scraper = new Scraper(httpBrowser: MockBrowser::create());
+        $this->scraper = new Scraper(httpBrowser: MockBrowser::create(), archive: new NullPageArchive());
     }
 
     public function testScrapeResultRejectsInvalidStadiumNumber(): void

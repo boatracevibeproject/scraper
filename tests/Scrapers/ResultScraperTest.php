@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace BVP\Scraper\Tests\Scrapers;
 
 use BVP\Scraper\Scrapers\ResultScraper;
-use BVP\Scraper\Tests\MockBrowser;
+use BVP\Scraper\Tests\TestPageFetcher;
 use Carbon\CarbonImmutable as Carbon;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
 use PHPUnit\Framework\TestCase;
@@ -34,9 +34,7 @@ final class ResultScraperTest extends TestCase
     #[\Override]
     protected function setUp(): void
     {
-        $this->scraper = new ResultScraper(
-            MockBrowser::create()
-        );
+        $this->scraper = new ResultScraper(TestPageFetcher::create());
     }
 
     /**
@@ -68,9 +66,7 @@ final class ResultScraperTest extends TestCase
      */
     public function testScrapeKeepsAPayoutRowWhoseAmountCannotBeRead(): void
     {
-        $scraper = new ResultScraper(
-            MockBrowser::create('raceresult-missing-amount.html')
-        );
+        $scraper = new ResultScraper(TestPageFetcher::create('raceresult-missing-amount.html'));
 
         $response = $scraper->scrape(Carbon::parse('2026-05-31'), 6, 12);
 

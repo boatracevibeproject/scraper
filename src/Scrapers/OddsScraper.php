@@ -4,20 +4,19 @@ declare(strict_types=1);
 
 namespace BVP\Scraper\Scrapers;
 
+use BVP\Scraper\Archive\Page;
+use BVP\Scraper\Archive\PageKey;
 use BVP\Scraper\Contracts\Scraper;
 use BVP\Scraper\Filters\Filter;
 use BVP\Scraper\Filters\OddsFilter;
-use BVP\Scraper\RateLimiting\RateLimiterInterface;
 use Carbon\CarbonInterface;
-use Symfony\Component\BrowserKit\HttpBrowser;
 use Symfony\Component\DomCrawler\Crawler;
 
 /**
  * Odds are spread across five distinct boatrace.jp pages (trifecta, trio,
  * exacta+quinella together, quinella-place, win+place together), so a full
- * scrape() issues five HTTP requests. Unlike the other scrapers, this one
- * needs its own rate limiter reference to pace those five requests against
- * each other, not just against whatever scrape*() call preceded it.
+ * scrape() issues five HTTP requests. Each one waits its turn in the page
+ * fetcher, so the five requests are paced against each other too.
  *
  * @author shimomo
  */
@@ -29,34 +28,22 @@ final class OddsScraper extends BaseScraper implements Scraper
     private int $baseLevel = 0;
 
     /**
-     * @param \Symfony\Component\BrowserKit\HttpBrowser $httpBrowser
-     * @param \BVP\Scraper\RateLimiting\RateLimiterInterface $rateLimiter
-     */
-    public function __construct(HttpBrowser $httpBrowser, private readonly RateLimiterInterface $rateLimiter)
-    {
-        parent::__construct($httpBrowser);
-    }
-
-    /**
      * @param \Carbon\CarbonInterface $date
      * @param int<1, 24> $stadiumNumber
      * @param int<1, 12> $raceNumber
+     * @param bool $forceRefresh
      * @return array<non-empty-string, mixed>
      */
     #[\Override]
-    public function scrape(CarbonInterface $date, int $stadiumNumber, int $raceNumber): array
+    public function scrape(CarbonInterface $date, int $stadiumNumber, int $raceNumber, bool $forceRefresh = false): array
     {
         $response = [];
 
-        $response += $this->scrapeTrifecta($date, $stadiumNumber, $raceNumber);
-        $this->rateLimiter->throttle();
-        $response += $this->scrapeTrio($date, $stadiumNumber, $raceNumber);
-        $this->rateLimiter->throttle();
-        $response += $this->scrapeExactaAndQuinella($date, $stadiumNumber, $raceNumber);
-        $this->rateLimiter->throttle();
-        $response += $this->scrapeQuinellaPlace($date, $stadiumNumber, $raceNumber);
-        $this->rateLimiter->throttle();
-        $response += $this->scrapeWinAndPlace($date, $stadiumNumber, $raceNumber);
+        $response += $this->scrapeTrifecta($date, $stadiumNumber, $raceNumber, $forceRefresh);
+        $response += $this->scrapeTrio($date, $stadiumNumber, $raceNumber, $forceRefresh);
+        $response += $this->scrapeExactaAndQuinella($date, $stadiumNumber, $raceNumber, $forceRefresh);
+        $response += $this->scrapeQuinellaPlace($date, $stadiumNumber, $raceNumber, $forceRefresh);
+        $response += $this->scrapeWinAndPlace($date, $stadiumNumber, $raceNumber, $forceRefresh);
 
         return $response;
     }
@@ -65,13 +52,12 @@ final class OddsScraper extends BaseScraper implements Scraper
      * @param \Carbon\CarbonInterface $date
      * @param int<1, 24> $stadiumNumber
      * @param int<1, 12> $raceNumber
+     * @param bool $forceRefresh
      * @return array<non-empty-string, mixed>
      */
-    public function scrapeTrifecta(CarbonInterface $date, int $stadiumNumber, int $raceNumber): array
+    public function scrapeTrifecta(CarbonInterface $date, int $stadiumNumber, int $raceNumber, bool $forceRefresh = false): array
     {
-        $scraperFormat = '%s/owpc/pc/race/odds3t?hd=%s&jcd=%02d&rno=%d';
-        $scraperUrl = sprintf($scraperFormat, $this->baseUrl, $date->format('Ymd'), $stadiumNumber, $raceNumber);
-        $scraper = $this->requestAndAssertPage('GET', $scraperUrl);
+        $scraper = $this->fetchPage(PageKey::forRace($date, Page::Odds3t, $stadiumNumber, $raceNumber), $forceRefresh);
 
         $this->resolveBaseLevel($scraper);
 
@@ -128,13 +114,12 @@ final class OddsScraper extends BaseScraper implements Scraper
      * @param \Carbon\CarbonInterface $date
      * @param int<1, 24> $stadiumNumber
      * @param int<1, 12> $raceNumber
+     * @param bool $forceRefresh
      * @return array<non-empty-string, mixed>
      */
-    public function scrapeTrio(CarbonInterface $date, int $stadiumNumber, int $raceNumber): array
+    public function scrapeTrio(CarbonInterface $date, int $stadiumNumber, int $raceNumber, bool $forceRefresh = false): array
     {
-        $scraperFormat = '%s/owpc/pc/race/odds3f?hd=%s&jcd=%02d&rno=%d';
-        $scraperUrl = sprintf($scraperFormat, $this->baseUrl, $date->format('Ymd'), $stadiumNumber, $raceNumber);
-        $scraper = $this->requestAndAssertPage('GET', $scraperUrl);
+        $scraper = $this->fetchPage(PageKey::forRace($date, Page::Odds3f, $stadiumNumber, $raceNumber), $forceRefresh);
 
         $this->resolveBaseLevel($scraper);
 
@@ -181,13 +166,13 @@ final class OddsScraper extends BaseScraper implements Scraper
      * @param \Carbon\CarbonInterface $date
      * @param int<1, 24> $stadiumNumber
      * @param int<1, 12> $raceNumber
+     * @param bool $forceRefresh
      * @return array<non-empty-string, mixed>
      */
-    public function scrapeTriple(CarbonInterface $date, int $stadiumNumber, int $raceNumber): array
+    public function scrapeTriple(CarbonInterface $date, int $stadiumNumber, int $raceNumber, bool $forceRefresh = false): array
     {
-        $response = $this->scrapeTrifecta($date, $stadiumNumber, $raceNumber);
-        $this->rateLimiter->throttle();
-        $response += $this->scrapeTrio($date, $stadiumNumber, $raceNumber);
+        $response = $this->scrapeTrifecta($date, $stadiumNumber, $raceNumber, $forceRefresh);
+        $response += $this->scrapeTrio($date, $stadiumNumber, $raceNumber, $forceRefresh);
 
         return $response;
     }
@@ -196,35 +181,36 @@ final class OddsScraper extends BaseScraper implements Scraper
      * @param \Carbon\CarbonInterface $date
      * @param int<1, 24> $stadiumNumber
      * @param int<1, 12> $raceNumber
+     * @param bool $forceRefresh
      * @return array<non-empty-string, mixed>
      */
-    public function scrapeExacta(CarbonInterface $date, int $stadiumNumber, int $raceNumber): array
+    public function scrapeExacta(CarbonInterface $date, int $stadiumNumber, int $raceNumber, bool $forceRefresh = false): array
     {
-        return $this->scrapeExactaAndQuinella($date, $stadiumNumber, $raceNumber);
+        return $this->scrapeExactaAndQuinella($date, $stadiumNumber, $raceNumber, $forceRefresh);
     }
 
     /**
      * @param \Carbon\CarbonInterface $date
      * @param int<1, 24> $stadiumNumber
      * @param int<1, 12> $raceNumber
+     * @param bool $forceRefresh
      * @return array<non-empty-string, mixed>
      */
-    public function scrapeQuinella(CarbonInterface $date, int $stadiumNumber, int $raceNumber): array
+    public function scrapeQuinella(CarbonInterface $date, int $stadiumNumber, int $raceNumber, bool $forceRefresh = false): array
     {
-        return $this->scrapeExactaAndQuinella($date, $stadiumNumber, $raceNumber);
+        return $this->scrapeExactaAndQuinella($date, $stadiumNumber, $raceNumber, $forceRefresh);
     }
 
     /**
      * @param \Carbon\CarbonInterface $date
      * @param int<1, 24> $stadiumNumber
      * @param int<1, 12> $raceNumber
+     * @param bool $forceRefresh
      * @return array<non-empty-string, mixed>
      */
-    public function scrapeExactaAndQuinella(CarbonInterface $date, int $stadiumNumber, int $raceNumber): array
+    public function scrapeExactaAndQuinella(CarbonInterface $date, int $stadiumNumber, int $raceNumber, bool $forceRefresh = false): array
     {
-        $scraperFormat = '%s/owpc/pc/race/odds2tf?hd=%s&jcd=%02d&rno=%d';
-        $scraperUrl = sprintf($scraperFormat, $this->baseUrl, $date->format('Ymd'), $stadiumNumber, $raceNumber);
-        $scraper = $this->requestAndAssertPage('GET', $scraperUrl);
+        $scraper = $this->fetchPage(PageKey::forRace($date, Page::Odds2tf, $stadiumNumber, $raceNumber), $forceRefresh);
 
         $this->resolveBaseLevel($scraper);
 
@@ -279,13 +265,12 @@ final class OddsScraper extends BaseScraper implements Scraper
      * @param \Carbon\CarbonInterface $date
      * @param int<1, 24> $stadiumNumber
      * @param int<1, 12> $raceNumber
+     * @param bool $forceRefresh
      * @return array<non-empty-string, mixed>
      */
-    public function scrapeQuinellaPlace(CarbonInterface $date, int $stadiumNumber, int $raceNumber): array
+    public function scrapeQuinellaPlace(CarbonInterface $date, int $stadiumNumber, int $raceNumber, bool $forceRefresh = false): array
     {
-        $scraperFormat = '%s/owpc/pc/race/oddsk?hd=%s&jcd=%02d&rno=%d';
-        $scraperUrl = sprintf($scraperFormat, $this->baseUrl, $date->format('Ymd'), $stadiumNumber, $raceNumber);
-        $scraper = $this->requestAndAssertPage('GET', $scraperUrl);
+        $scraper = $this->fetchPage(PageKey::forRace($date, Page::Oddsk, $stadiumNumber, $raceNumber), $forceRefresh);
 
         $this->resolveBaseLevel($scraper);
 
@@ -325,13 +310,13 @@ final class OddsScraper extends BaseScraper implements Scraper
      * @param \Carbon\CarbonInterface $date
      * @param int<1, 24> $stadiumNumber
      * @param int<1, 12> $raceNumber
+     * @param bool $forceRefresh
      * @return array<non-empty-string, mixed>
      */
-    public function scrapePair(CarbonInterface $date, int $stadiumNumber, int $raceNumber): array
+    public function scrapePair(CarbonInterface $date, int $stadiumNumber, int $raceNumber, bool $forceRefresh = false): array
     {
-        $response = $this->scrapeExactaAndQuinella($date, $stadiumNumber, $raceNumber);
-        $this->rateLimiter->throttle();
-        $response += $this->scrapeQuinellaPlace($date, $stadiumNumber, $raceNumber);
+        $response = $this->scrapeExactaAndQuinella($date, $stadiumNumber, $raceNumber, $forceRefresh);
+        $response += $this->scrapeQuinellaPlace($date, $stadiumNumber, $raceNumber, $forceRefresh);
 
         return $response;
     }
@@ -340,35 +325,36 @@ final class OddsScraper extends BaseScraper implements Scraper
      * @param \Carbon\CarbonInterface $date
      * @param int<1, 24> $stadiumNumber
      * @param int<1, 12> $raceNumber
+     * @param bool $forceRefresh
      * @return array<non-empty-string, mixed>
      */
-    public function scrapeWin(CarbonInterface $date, int $stadiumNumber, int $raceNumber): array
+    public function scrapeWin(CarbonInterface $date, int $stadiumNumber, int $raceNumber, bool $forceRefresh = false): array
     {
-        return $this->scrapeWinAndPlace($date, $stadiumNumber, $raceNumber);
+        return $this->scrapeWinAndPlace($date, $stadiumNumber, $raceNumber, $forceRefresh);
     }
 
     /**
      * @param \Carbon\CarbonInterface $date
      * @param int<1, 24> $stadiumNumber
      * @param int<1, 12> $raceNumber
+     * @param bool $forceRefresh
      * @return array<non-empty-string, mixed>
      */
-    public function scrapePlace(CarbonInterface $date, int $stadiumNumber, int $raceNumber): array
+    public function scrapePlace(CarbonInterface $date, int $stadiumNumber, int $raceNumber, bool $forceRefresh = false): array
     {
-        return $this->scrapeWinAndPlace($date, $stadiumNumber, $raceNumber);
+        return $this->scrapeWinAndPlace($date, $stadiumNumber, $raceNumber, $forceRefresh);
     }
 
     /**
      * @param \Carbon\CarbonInterface $date
      * @param int<1, 24> $stadiumNumber
      * @param int<1, 12> $raceNumber
+     * @param bool $forceRefresh
      * @return array<non-empty-string, mixed>
      */
-    public function scrapeWinAndPlace(CarbonInterface $date, int $stadiumNumber, int $raceNumber): array
+    public function scrapeWinAndPlace(CarbonInterface $date, int $stadiumNumber, int $raceNumber, bool $forceRefresh = false): array
     {
-        $scraperFormat = '%s/owpc/pc/race/oddstf?hd=%s&jcd=%02d&rno=%d';
-        $scraperUrl = sprintf($scraperFormat, $this->baseUrl, $date->format('Ymd'), $stadiumNumber, $raceNumber);
-        $scraper = $this->requestAndAssertPage('GET', $scraperUrl);
+        $scraper = $this->fetchPage(PageKey::forRace($date, Page::Oddstf, $stadiumNumber, $raceNumber), $forceRefresh);
 
         $this->resolveBaseLevel($scraper);
 
@@ -395,11 +381,12 @@ final class OddsScraper extends BaseScraper implements Scraper
      * @param \Carbon\CarbonInterface $date
      * @param int<1, 24> $stadiumNumber
      * @param int<1, 12> $raceNumber
+     * @param bool $forceRefresh
      * @return array<non-empty-string, mixed>
      */
-    public function scrapeSingle(CarbonInterface $date, int $stadiumNumber, int $raceNumber): array
+    public function scrapeSingle(CarbonInterface $date, int $stadiumNumber, int $raceNumber, bool $forceRefresh = false): array
     {
-        return $this->scrapeWinAndPlace($date, $stadiumNumber, $raceNumber);
+        return $this->scrapeWinAndPlace($date, $stadiumNumber, $raceNumber, $forceRefresh);
     }
 
     /**

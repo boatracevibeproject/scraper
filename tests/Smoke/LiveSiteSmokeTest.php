@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace BVP\Scraper\Tests\Smoke;
 
-use BVP\Scraper\Caching\CacheFactory;
+use BVP\Scraper\Archive\NullPageArchive;
 use BVP\Scraper\Factories\HttpBrowserFactory;
 use BVP\Scraper\Scraper;
 use Carbon\CarbonImmutable as Carbon;
@@ -48,17 +48,15 @@ final class LiveSiteSmokeTest extends TestCase
      */
     public function testYesterdaysRaceStillReadsWhole(): void
     {
-        // A cache would defeat the point: the second run of the day would pass
-        // on yesterday's bytes without ever asking the site. Every run gets a
-        // cache of its own, so every run is a live read.
+        // An archive would defeat the point: the second run of the day would
+        // pass on yesterday's bytes without ever asking the site. Nothing is
+        // saved, so every run is a live read.
         $scraper = new Scraper(
             httpBrowser: HttpBrowserFactory::create(httpClient: HttpClient::create([
                 'timeout' => 15.0,
                 'max_duration' => 30.0,
             ])),
-            cache: CacheFactory::createDefault(
-                sys_get_temp_dir() . '/bvp-scraper-smoke-' . uniqid()
-            ),
+            archive: new NullPageArchive(),
         );
 
         $date = Carbon::now('Asia/Tokyo')->subDay();

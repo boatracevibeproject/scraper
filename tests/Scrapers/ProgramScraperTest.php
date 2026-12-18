@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace BVP\Scraper\Tests\Scrapers;
 
 use BVP\Scraper\Scrapers\ProgramScraper;
-use BVP\Scraper\Tests\MockBrowser;
+use BVP\Scraper\Tests\TestPageFetcher;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
 use PHPUnit\Framework\TestCase;
 
@@ -33,9 +33,7 @@ final class ProgramScraperTest extends TestCase
     #[\Override]
     protected function setUp(): void
     {
-        $this->scraper = new ProgramScraper(
-            MockBrowser::create()
-        );
+        $this->scraper = new ProgramScraper(TestPageFetcher::create());
     }
 
     /**

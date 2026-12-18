@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BVP\Scraper\Tests;
 
+use BVP\Scraper\Archive\NullPageArchive;
 use BVP\Scraper\BatchScraper;
 use BVP\Scraper\Scraper;
 use BVP\Scraper\Tests\Scrapers\OddsScraperDataProvider;
@@ -31,7 +32,7 @@ final class BatchScraperTest extends TestCase
     #[\Override]
     protected function setUp(): void
     {
-        $this->batchScraper = new BatchScraper(new Scraper(httpBrowser: MockBrowser::create()));
+        $this->batchScraper = new BatchScraper(new Scraper(httpBrowser: MockBrowser::create(), archive: new NullPageArchive()));
     }
 
     public function testScrapeResultFansOutOverExplicitStadiumAndRace(): void

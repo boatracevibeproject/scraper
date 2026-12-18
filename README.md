@@ -12,18 +12,17 @@
 
 BVP Scraper は、ボートレースの公式サイトから出走表、直前情報、オッズ、結果をスクレイピングするための PHP ライブラリです。
 
-v10 以降は、後継ライブラリである [turnmark/scraper](https://github.com/turnmark/turnmark) とは異なる方向性を持つ派生として、以下の 2 点に力を入れています。
+v10 以降は、後継ライブラリである [shimomo/boatrace-php](https://github.com/shimomo/boatrace-php) とは異なる方向性を持つ派生として、以下の 2 点に力を入れています。
 
-- **鮮度に応じたキャッシュ**: 確定済みの過去日のレースは不変とみなし、キャッシュに永続化。バックフィル用途で同じ日付を何度も取り直す必要がなくなります。
-- **インスタンス単位の並行実行**: レート制御・キャッシュ参照をインスタンススコープに保持するため、プロキシやワーカーごとに複数の `Scraper` インスタンスを同一プロセス内で干渉なく並行運用できます。
+- **取得したページの保存と解析し直し**: 確定済みの過去日のページは取得した HTML をそのまま保存し、解析は保存したページから毎回やり直します。返す形が変わっても、バックフィル用途で同じ日付を取り直す必要がありません。
+- **インスタンス単位の並行実行**: レート制御・保存先をインスタンススコープに保持するため、プロキシやワーカーごとに複数の `Scraper` インスタンスを同一プロセス内で干渉なく並行運用できます。
 
 ## 📦 Requirements
 
 - php: ^8.3
 - nesbot/carbon: ^2.63 || ^3.0
-- psr/simple-cache: ^3.0
+- psr/log: ^2.0 || ^3.0
 - symfony/browser-kit: ^7.0 || ^8.0
-- symfony/cache: ^7.0 || ^8.0
 - symfony/css-selector: ^7.0 || ^8.0
 - symfony/http-client: ^7.0 || ^8.0
 
@@ -98,7 +97,7 @@ print_r($result);
 ```php
 use BVP\Scraper\BatchScraper;
 
-// レート制御・キャッシュを共有したい場合は既存の Scraper を渡す（省略時は内部で生成）
+// レート制御・保存先を共有したい場合は既存の Scraper を渡す（省略時は内部で生成）
 $batchScraper = new BatchScraper($scraper);
 
 // その日開催している全場・全レースの結果を取得
@@ -205,39 +204,79 @@ $result = $scraper->scrapeResult('2017-03-31', 24, 1);
 ];
 ```
 
-### キャッシュ
+### 取得したページの保存
 
-過去日（実行日より前の日付）のスクレイピング結果は、既定でファイルシステムベースの PSR-16 キャッシュに無期限保存されます。当日・未来日はキャッシュされません（レース情報自体が変動しうるため）。
+過去日（日本時間（Asia/Tokyo）で今日より前の日付）のページは、取得したレスポンス本文（HTML）をそのまま gzip で保存します。解析は毎回保存したページから行うため、2 回目以降はサイトへ取りに行かず、呼び出し間隔の待ちも入りません。当日・未来日（これも日本時間で判定）は保存せず、毎回取りに行きます（レース情報自体が変動しうるため）。メンテナンス画面など、ページの骨組みが無いレスポンスや HTTP 200 以外のレスポンスは保存されません。HTTP 200 以外で保存しなかったときは、警告を `logger` に残します。
+
+保存先のディレクトリは生成時に確認します。作成できない、または書き込めない場合は、`Scraper`（`BatchScraper`）の生成が `PageArchiveException` で失敗します。
+
+1 ページを 1 ファイルとして、日付・競艇場・レースごとのフォルダに並べます（`{root}` は渡したディレクトリ）。ページ名は boatrace.jp の URL のパス名（`racelist` / `beforeinfo` / `raceresult` / `odds3t` / `odds3f` / `odds2tf` / `oddsk` / `oddstf`）です。
+
+```
+{root}/{YYYY}/{MM}/{DD}/index.html.gz                    開催場の一覧
+{root}/{YYYY}/{MM}/{DD}/{jcd:02}/{rno:02}/{page}.html.gz  レースごとのページ
+```
+
+例: `2026/12/14/24/01/racelist.html.gz`（2026-12-14、競艇場 24、1R の出走表）。ふつうの gzip なので、`zcat` や他の言語のツールからそのまま読めます。
+
+容量の目安は、1 ページ gzip 後でおよそ 10KB です。開催は 1 日あたり約 160 レースで、オッズを除く 3 ページ（出走表・直前情報・結果）で年 2GB ほど、オッズ（5 ページ）も含めると年 5GB ほどになります。
 
 ```php
-use BVP\Scraper\Caching\CacheFactory;
+use BVP\Scraper\Archive\FilesystemPageArchive;
 
-// キャッシュディレクトリを指定
-$scraper = new Scraper(cache: CacheFactory::createDefault('/path/to/cache'));
+// 保存先ディレクトリを指定
+$scraper = new Scraper(archive: new FilesystemPageArchive('/path/to/archive'));
 
-// 1回目: ネットワークにアクセス
+// 1回目: ネットワークにアクセスし、ページを保存
 $scraper->scrapeResult('2017-03-31', 24, 1);
 
-// 2回目: キャッシュから即座に返る
+// 2回目: 保存したページから解析して即座に返る
 $scraper->scrapeResult('2017-03-31', 24, 1);
 ```
 
-`Psr\SimpleCache\CacheInterface` を実装した任意のバックエンド（Redis や APCu など）や、キャッシュ対象の判定ロジック（`BVP\Scraper\Caching\CachePolicyInterface`）を差し替えることもできます。
+`archive` を省略すると、一時ディレクトリの下に、実行しているユーザー専用のフォルダ（`sys_get_temp_dir()` 配下の `bvp-scraper-archive-{ユーザー ID}`）を本人だけが読み書きできる権限で作り、そこに保存します（`FilesystemPageArchive::inTemporaryDirectory()`）。一時ディレクトリはほかのユーザーと共用のことが多く、そのフォルダを握った人は返す結果を差し替えられます。そのため、同じ名前のものがリンクだったり、ほかのユーザーのものだったり、ほかのユーザーが書き込めたりするときは、`PageArchiveException` を投げます。Windows では、ユーザーごとの一時ディレクトリの下の `bvp-scraper-archive` を使い、この確認はしません。
+
+一時ディレクトリは消えることがあるため、**キャッシュ用のフォルダではなく、消さない前提の場所を明示して渡すことを勧めます**。保存したページは何年分もたまる元データになります。`FilesystemPageArchive` は作った時点で保存先を（無ければ）作って書き込めるか確かめ、書けなければ `PageArchiveException` を投げます。渡した保存先の所有者は確かめないので、ほかのユーザーが書き込めない場所を渡してください。
+
+保存したくない場合は `NullPageArchive` を渡します（何も保存せず、毎回取りに行きます）。
+
+```php
+use BVP\Scraper\Archive\NullPageArchive;
+
+$scraper = new Scraper(archive: new NullPageArchive());
+```
+
+保存先（`BVP\Scraper\Archive\PageArchiveInterface`）や、保存対象の判定ロジック（`BVP\Scraper\Archive\ArchivePolicyInterface`）は差し替えられます。`PageArchiveInterface` の `get()` / `put()` は、失敗を `PageArchiveException` で知らせます。
+
+#### 保存に失敗したとき
+
+保存先に書けなかったり（ディスクの空き不足・権限なし）、保存したページを読めなかったりしても、スクレイピング自体は止まりません。`put()` に失敗しても取得した結果は返り、`get()` に失敗したときはそのページを取り直して上書きします。どちらも警告が `logger` に残ります。PSR-3 のロガーを渡してください（省略時は何も出しません）。
+
+```php
+$scraper = new Scraper(
+    archive: new FilesystemPageArchive('/path/to/archive'),
+    logger: $psr3Logger, // Psr\Log\LoggerInterface
+);
+```
+
+警告のメッセージには日付・競艇場・レース・ページ名と原因が入り、同じ値が context にも入ります。保存できなかったページは、次に読むときにまた取りに行きます。ただし `forceRefresh` で取り直したページを上書きできなかったときは、前に保存したページが残り、次からもそれを返します。保存先を直してから、もう一度 `forceRefresh: true` で取り直してください。
 
 #### 確定済み過去レースが修正された場合（`forceRefresh`）
 
-ごく稀に、公式サイト側で確定済みの過去レースのデータに修正が入ることがあります。そのような場合は `forceRefresh: true` を指定すると、キャッシュを無視してネットワークから再取得し、その結果でキャッシュを上書きします。以降の通常呼び出しは上書き後の値を返します。
+ごく稀に、公式サイト側で確定済みの過去レースのデータに修正が入ることがあります。そのような場合は `forceRefresh: true` を指定すると、保存したページを無視してネットワークから再取得し、その内容で保存したページを上書きします。上書きできれば、以降の通常呼び出しは上書き後の値を返します（上書きできなかったときは前の「保存に失敗したとき」を参照）。
 
 ```php
-// キャッシュを無視して再取得し、キャッシュも上書きする
+// 保存したページを無視して再取得し、保存したページも上書きする
 $scraper->scrapeResult('2017-03-31', 24, 1, forceRefresh: true);
 ```
 
 `forceRefresh` は `Scraper`/`BatchScraper` の全ての `scrape*()` メソッドに指定できます（`BatchScraper` に指定した場合、開催場一覧の解決も含めて一括分すべてが再取得されます）。
 
-#### レスポンス形状の変更とキャッシュ
+公式サイトの一時的な不具合で、骨組みはあるのに中身が欠けたページを保存してしまい、そのページの解析が失敗し続けるときも、同じく `forceRefresh: true` で取り直してください。保存したページはサイトへ取りに行かずに使うため、通常の呼び出しを繰り返しても直りません。
 
-キャッシュの名前空間にはレスポンス形状のバージョンが含まれています（現在 `bvp-scraper.v3`）。レスポンスのキーや値の意味が変わるリリースでは、このバージョンが上がるため、旧形状のエントリは参照されなくなります。過去日のキャッシュは無期限に保存されるため、これが無いとバックフィルが初回実行時の形状を返し続けることになります。`forceRefresh` を使う必要はありません。
+#### 返す形の変更と保存したページ
+
+保存するのは解析前の HTML で、解析は毎回保存したページから行います。そのため、レスポンスのキーや値の意味が変わるリリースでも、取り直しは起きません。保存済みの過去日のページを取り直すのは、`forceRefresh` を指定したときだけです。
 
 ### 並行実行・マルチテナンシー
 
@@ -309,6 +348,21 @@ HttpBrowserFactory::create([
 
 ## ⚠️ Notes
 
+- v13 は破壊的変更を含みます。取得したページを保存して解析し直す仕組みに替わり、解析後のキャッシュ（`CacheFactory`、`psr/simple-cache`、`symfony/cache`）をやめました。レスポンスのキーと値は 12.2 と同じです。v12 から上げる場合は以下を確認してください。
+  - `Scraper` の `cache:`（PSR-16）は `archive:`（`PageArchiveInterface`）に、`CachePolicyInterface` / `DateBasedCachePolicy` は `ArchivePolicyInterface` / `DateBasedArchivePolicy` に替わりました。ロガーを渡す `logger:` が加わっています。`cache:` を渡したままだと未知の引数としてエラーになるので、黙ってキャッシュ無しで動くことはありません。
+
+    ```php
+    use BVP\Scraper\Archive\FilesystemPageArchive;
+
+    // 12.x
+    cache: CacheFactory::createDefault(storage_path('framework/cache/bvp-scraper')),
+    // 13.0
+    archive: new FilesystemPageArchive(storage_path('app/bvp-scraper-archive')),
+    logger: logger(), // 保存に失敗しても結果は返るため、警告はロガー経由でのみ分かります
+    ```
+  - 12.x のキャッシュは解析後の結果で HTML に戻せないため使えず、過去分は**一度だけ**取り直しになります。返す形の変更による取り直しは、これが最後です。
+  - 古いキャッシュのフォルダは自動では消えません。消してかまいません。`CacheFactory::createDefault()` に渡したディレクトリの下の `bvp-scraper` と `bvp-scraper.v2`〜`bvp-scraper.v5` です。ディレクトリを省略していた場合は、`sys_get_temp_dir()` の下の `symfony-cache/` の中にあります。
+  - `BatchScraper` に `forceRefresh: true` を固定で渡しているなら外してください。残すと、保存したページがあっても毎回サイトへ取りに行きます。
 - v12.2 で直前情報に `weather_as_of_source` / `weather_as_of_race_number` / `weather_as_of_time` が加わりました。既存のキーは変わりませんが、**キャッシュの名前空間が変わるため、蓄積済みの過去日キャッシュは参照されなくなり再取得が発生します**（新しいキーを持たない古いキャッシュが、値が `null` の応答として静かに返るのを避けるため）。バックフィル用途で大量にためている場合は、レート制限のもとで再取得にかかる時間を見込んでください。
 - v12 は破壊的変更を含みます。v11 から上げる場合は以下を確認してください。
   - 金額が読めなかった払戻行を、行ごと捨てずに `amount => null` で返すようになりました。`payouts` の行数が従来より増えることがあり、`amount` を `int` として型宣言している箇所は `?int` に変更が必要です。

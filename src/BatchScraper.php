@@ -24,6 +24,7 @@ final class BatchScraper
 {
     /**
      * @param \BVP\Scraper\Scraper $scraper
+     * @throws \BVP\Scraper\Archive\PageArchiveException
      */
     public function __construct(
         private readonly Scraper $scraper = new Scraper(),

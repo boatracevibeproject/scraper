@@ -30,13 +30,33 @@ final class MockBrowser
      * @psalm-return \Symfony\Component\BrowserKit\HttpBrowser
      *
      * @param ?string $fixture
+     * @param ?int $requestCount Incremented by one for every request sent.
      * @return \Symfony\Component\BrowserKit\HttpBrowser
      */
-    public static function create(?string $fixture = null): HttpBrowser
+    public static function create(?string $fixture = null, ?int &$requestCount = null): HttpBrowser
     {
+        $requestCount = 0;
+
         return new HttpBrowser(new MockHttpClient(
-            static fn(string $method, string $url): MockResponse => self::respond($url, $fixture)
+            static function (string $method, string $url) use ($fixture, &$requestCount): MockResponse {
+                $requestCount++;
+
+                return self::respond($url, $fixture);
+            }
         ));
+    }
+
+    /**
+     * The absolute path of the fixture that answers a request to the URL.
+     *
+     * @psalm-return non-empty-string
+     *
+     * @param string $url
+     * @return string
+     */
+    public static function fixturePath(string $url): string
+    {
+        return __DIR__ . '/fixtures/' . self::resolve($url);
     }
 
     /**
