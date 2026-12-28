@@ -330,17 +330,17 @@ $scraper = new Scraper(
 - **`Sec-CH-UA` 群と `Sec-Fetch` 群のいずれか**（両方欠けると遅延）と `Accept-Language`
 - **UA が名乗る Chrome のメジャーバージョン**。これには下限があり、しかも Chrome のリリース暦に追従して上がっていきます（2026-08-07 の実測では 145 が遅延・146 以降が正常）
 
-そのため、このライブラリはバージョンを固定せず**日付から外挿します**。4 週ごとに 1 つ繰り上げ、さらに少し先行した値を名乗ります。1 つ足りないだけで全リクエストが 9 秒になる一方、多く名乗るぶんには不利益が無い（実測では存在しないバージョンでも正常に応答する）ため、正確さよりも「下回らないこと」に寄せた設計です。
+そのため、このライブラリはバージョンを固定せず**日付から外挿します**。Chrome のリリース周期（2026-09-08 の 153 から 2 週ごと）に合わせて 1 つずつ繰り上げ、さらに少し先行した値を名乗ります。1 つ足りないだけで全リクエストが 9 秒になる一方、多く名乗るぶんには不利益が無い（実測では存在しないバージョンでも正常に応答する）ため、正確さよりも「下回らないこと」に寄せた設計です。
 
 ```php
-BVP\Scraper\Factories\HttpBrowserFactory::chromeMajorVersion(); // 例: 151
+BVP\Scraper\Factories\HttpBrowserFactory::chromeMajorVersion(); // 例: 163（2026-12-29 時点）
 ```
 
 固定したい場合や、別の値を名乗らせたい場合は `$extraParameters` で上書きできます。
 
 ```php
 HttpBrowserFactory::create([
-    'HTTP_USER_AGENT' => 'Mozilla/5.0 ... Chrome/149.0.0.0 Safari/537.36',
+    'HTTP_USER_AGENT' => 'Mozilla/5.0 ... Chrome/163.0.0.0 Safari/537.36',
 ]);
 ```
 
