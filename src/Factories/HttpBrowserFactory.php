@@ -15,24 +15,32 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 final class HttpBrowserFactory
 {
     /**
-     * Chrome major version known to be accepted on {@see self::ANCHOR_DATE},
-     * and the release cadence used to carry it forward.
+     * Chrome major version that reached stable on {@see self::ANCHOR_DATE},
+     * the first one of the two-week release cycle.
      *
      * @var int
      */
-    private const int ANCHOR_MAJOR = 149;
+    private const int ANCHOR_MAJOR = 153;
 
     /**
      * @var non-empty-string
      */
-    private const string ANCHOR_DATE = '2026-08-07';
+    private const string ANCHOR_DATE = '2026-09-08';
 
     /**
-     * Chrome has shipped a stable major roughly every four weeks since 2021.
+     * Chrome ships a stable major every two weeks since Chrome 153; it was
+     * every four weeks before that. The real calendar skips a release or so
+     * around the holidays, which this ignores: it only adds to the lead.
+     *
+     * If the cadence is ever shortened again, this has to follow, or the
+     * claimed version falls behind a little more with every release.
+     *
+     * @see https://developer.chrome.com/blog/chrome-two-week-start
+     * @see https://chromiumdash.appspot.com/schedule
      *
      * @var int
      */
-    private const int RELEASE_INTERVAL_DAYS = 28;
+    private const int RELEASE_INTERVAL_DAYS = 14;
 
     /**
      * How far ahead of the extrapolation to claim to be. See
@@ -61,8 +69,8 @@ final class HttpBrowserFactory
      *   2. **Overshooting is free.** Chrome/300 — a version that will not
      *      exist for a decade — is served as fast as the real one. Only the
      *      UA major is read; a Sec-CH-UA that disagrees with it still passes.
-     *   3. The floor (146) sat just three majors below the then-current
-     *      stable (149), i.e. it tracks Chrome's calendar rather than being
+     *   3. The floor (146) sat just five majors below the then-current
+     *      stable (151), i.e. it tracks Chrome's calendar rather than being
      *      a fixed number.
      *
      * Because the penalty is asymmetric — one major too low costs ~9s on
@@ -75,8 +83,7 @@ final class HttpBrowserFactory
      *
      * ⚠The lead is deliberately small. Nothing rejects an implausibly future
      * version today, but "too far ahead" is exactly the kind of rule that can
-     * be added later, so this stays a couple of months ahead rather than
-     * years.
+     * be added later, so this stays a month or two ahead rather than years.
      *
      * ⚠This defends against one rule shape only. If the delay ever comes back
      * for a different reason (a header that does not exist yet, a TLS

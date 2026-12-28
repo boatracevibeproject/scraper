@@ -24,24 +24,68 @@ final class HttpBrowserFactoryTest extends TestCase
      */
     private const int MEASURED_TARPIT_FLOOR = 146;
 
+    /**
+     * The day each major reaches stable, as published on 2026-12-29 at
+     * https://chromiumdash.appspot.com/schedule. The two-week cycle starts at
+     * 153; the longer gaps after it are the holiday breaks.
+     *
+     * @var non-empty-array<int, non-empty-string>
+     */
+    private const array STABLE_DATES = [
+        151 => '2026-07-28',
+        152 => '2026-08-25',
+        153 => '2026-09-08',
+        154 => '2026-09-22',
+        155 => '2026-10-06',
+        156 => '2026-10-20',
+        157 => '2026-11-03',
+        158 => '2026-11-17',
+        159 => '2026-12-08',
+        160 => '2027-01-05',
+        161 => '2027-01-19',
+        162 => '2027-02-02',
+        163 => '2027-02-16',
+        164 => '2027-03-02',
+        165 => '2027-03-16',
+        166 => '2027-03-30',
+        168 => '2027-04-27',
+        170 => '2027-05-25',
+    ];
+
     public function testClaimsTheAnchorVersionOnTheAnchorDate(): void
     {
         $this->assertSame(
-            149 + 2,
-            HttpBrowserFactory::chromeMajorVersion(Carbon::parse('2026-08-07')),
+            153 + 2,
+            HttpBrowserFactory::chromeMajorVersion(Carbon::parse('2026-09-08')),
         );
     }
 
     /**
-     * Four weeks per stable major is the whole basis of the extrapolation.
+     * Two weeks per stable major is the whole basis of the extrapolation.
      */
-    public function testAdvancesOneMajorEveryFourWeeks(): void
+    public function testAdvancesOneMajorEveryTwoWeeks(): void
     {
-        $anchor = Carbon::parse('2026-08-07');
+        $anchor = Carbon::parse('2026-09-08');
 
-        $this->assertSame(151, HttpBrowserFactory::chromeMajorVersion($anchor->addDays(27)));
-        $this->assertSame(152, HttpBrowserFactory::chromeMajorVersion($anchor->addDays(28)));
-        $this->assertSame(164, HttpBrowserFactory::chromeMajorVersion($anchor->addDays(365)));
+        $this->assertSame(155, HttpBrowserFactory::chromeMajorVersion($anchor->addDays(13)));
+        $this->assertSame(156, HttpBrowserFactory::chromeMajorVersion($anchor->addDays(14)));
+        $this->assertSame(181, HttpBrowserFactory::chromeMajorVersion($anchor->addDays(365)));
+    }
+
+    /**
+     * Checks the extrapolation against the real calendar rather than against
+     * its own arithmetic: a cadence that no longer matches Chrome's falls
+     * behind here, which is how the former four-week one went wrong. The upper
+     * bound keeps the claim from running implausibly far ahead.
+     */
+    public function testKeepsAheadOfThePublishedStableSchedule(): void
+    {
+        foreach (self::STABLE_DATES as $stableMajor => $stableDate) {
+            $claimed = HttpBrowserFactory::chromeMajorVersion(Carbon::parse($stableDate));
+
+            $this->assertGreaterThan($stableMajor, $claimed, $stableDate);
+            $this->assertLessThanOrEqual($stableMajor + 4, $claimed, $stableDate);
+        }
     }
 
     /**
@@ -50,7 +94,7 @@ final class HttpBrowserFactoryTest extends TestCase
      */
     public function testNeverGoesBackwardsBeforeTheAnchor(): void
     {
-        $this->assertSame(151, HttpBrowserFactory::chromeMajorVersion(Carbon::parse('2020-01-01')));
+        $this->assertSame(155, HttpBrowserFactory::chromeMajorVersion(Carbon::parse('2020-01-01')));
     }
 
     /**
@@ -59,7 +103,7 @@ final class HttpBrowserFactoryTest extends TestCase
      */
     public function testStaysAboveTheMeasuredTarpitFloorForTheNextDecade(): void
     {
-        $anchor = Carbon::parse('2026-08-07');
+        $anchor = Carbon::parse('2026-09-08');
 
         for ($days = 0; $days <= 3650; $days += 7) {
             $this->assertGreaterThanOrEqual(
