@@ -25,6 +25,28 @@ final class ConverterTest extends TestCase
         $this->assertNull(Converter::toFloat(null));
     }
 
+    /**
+     * A cell that prints a dash or a wording instead of a number holds no
+     * number, and zero would pass for a real one.
+     */
+    public function testReportsAStringThatIsNotANumberAsMissing(): void
+    {
+        foreach (['-', '', '欠場', '--.-', 'kg'] as $value) {
+            $this->assertNull(Converter::toInt($value), $value);
+            $this->assertNull(Converter::toFloat($value), $value);
+        }
+    }
+
+    public function testReadsTheNumberInFrontOfAUnit(): void
+    {
+        $this->assertSame(1800, Converter::toInt('1800m'));
+        $this->assertSame(52.5, Converter::toFloat('52.5kg'));
+        $this->assertSame(-0.5, Converter::toFloat('-0.5'));
+        $this->assertSame(0.15, Converter::toFloat('.15'));
+        $this->assertSame(0, Converter::toInt('0'));
+        $this->assertSame(0.0, Converter::toFloat('0.00'));
+    }
+
     public function testToString(): void
     {
         $this->assertSame('3', Converter::toString(3));

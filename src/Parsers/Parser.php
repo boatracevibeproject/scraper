@@ -54,6 +54,10 @@ final class Parser
     ];
 
     /**
+     * A cell that holds something other than a number gives 0, not null: the
+     * scrapers fall back on the row for a missing entry number, but leave out
+     * a row whose number is not one of a boat.
+     *
      * @param ?string $value
      * @return array{
      *     entry_number: ?int,
@@ -66,7 +70,7 @@ final class Parser
         }
 
         return array_combine(self::ENTRY_NUMBER_KEYS, [
-            Converter::toInt($value),
+            Converter::toIntStrict($value),
         ]);
     }
 

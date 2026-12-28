@@ -9,6 +9,7 @@ use BVP\Scraper\Archive\DateBasedArchivePolicy;
 use BVP\Scraper\Archive\FilesystemPageArchive;
 use BVP\Scraper\Archive\PageArchiveInterface;
 use BVP\Scraper\Archive\PageFetcher;
+use BVP\Scraper\Converters\Converter;
 use BVP\Scraper\Factories\HttpBrowserFactory;
 use BVP\Scraper\RateLimiting\RateLimiterInterface;
 use BVP\Scraper\RateLimiting\ThrottleRateLimiter;
@@ -19,7 +20,6 @@ use BVP\Scraper\Scrapers\ProgramScraper;
 use BVP\Scraper\Scrapers\ResultScraper;
 use BVP\Scraper\Scrapers\StadiumScraper;
 use BVP\Scraper\Validators\Validator;
-use Carbon\CarbonImmutable as Carbon;
 use Carbon\CarbonInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -83,7 +83,7 @@ final class Scraper
         private readonly RateLimiterInterface $rateLimiter = new ThrottleRateLimiter(),
         ?PageArchiveInterface $archive = null,
         ArchivePolicyInterface $archivePolicy = new DateBasedArchivePolicy(),
-        private readonly RetryPolicy $retryPolicy = new RetryPolicy(),
+        RetryPolicy $retryPolicy = new RetryPolicy(),
         LoggerInterface $logger = new NullLogger(),
     ) {
         $this->httpBrowser = $httpBrowser ?? HttpBrowserFactory::create();
@@ -93,6 +93,7 @@ final class Scraper
             $this->rateLimiter,
             $archive ?? FilesystemPageArchive::inTemporaryDirectory(),
             $archivePolicy,
+            $retryPolicy,
             $logger,
         );
 
@@ -119,11 +120,9 @@ final class Scraper
         Validator::validateStadiumNumber($stadiumNumber);
         Validator::validateRaceNumber($raceNumber);
 
-        $parsedDate = Carbon::parse($date);
+        $parsedDate = Converter::toDate($date);
 
-        return $this->retryPolicy->run(
-            fn(): array => $this->oddsScraper->scrape($parsedDate, $stadiumNumber, $raceNumber, $forceRefresh),
-        );
+        return $this->oddsScraper->scrape($parsedDate, $stadiumNumber, $raceNumber, $forceRefresh);
     }
 
     /**
@@ -364,11 +363,9 @@ final class Scraper
         Validator::validateStadiumNumber($stadiumNumber);
         Validator::validateRaceNumber($raceNumber);
 
-        $parsedDate = Carbon::parse($date);
+        $parsedDate = Converter::toDate($date);
 
-        return $this->retryPolicy->run(
-            fn(): array => $fetch($parsedDate, $stadiumNumber, $raceNumber, $forceRefresh),
-        );
+        return $fetch($parsedDate, $stadiumNumber, $raceNumber, $forceRefresh);
     }
 
     /**
@@ -387,11 +384,9 @@ final class Scraper
         Validator::validateStadiumNumber($stadiumNumber);
         Validator::validateRaceNumber($raceNumber);
 
-        $parsedDate = Carbon::parse($date);
+        $parsedDate = Converter::toDate($date);
 
-        return $this->retryPolicy->run(
-            fn(): array => $this->previewScraper->scrape($parsedDate, $stadiumNumber, $raceNumber, $forceRefresh),
-        );
+        return $this->previewScraper->scrape($parsedDate, $stadiumNumber, $raceNumber, $forceRefresh);
     }
 
     /**
@@ -410,11 +405,9 @@ final class Scraper
         Validator::validateStadiumNumber($stadiumNumber);
         Validator::validateRaceNumber($raceNumber);
 
-        $parsedDate = Carbon::parse($date);
+        $parsedDate = Converter::toDate($date);
 
-        return $this->retryPolicy->run(
-            fn(): array => $this->programScraper->scrape($parsedDate, $stadiumNumber, $raceNumber, $forceRefresh),
-        );
+        return $this->programScraper->scrape($parsedDate, $stadiumNumber, $raceNumber, $forceRefresh);
     }
 
     /**
@@ -424,10 +417,9 @@ final class Scraper
      */
     public function scrapeStadium(CarbonInterface|string $date, bool $forceRefresh = false): array
     {
-        $parsedDate = Carbon::parse($date);
+        $parsedDate = Converter::toDate($date);
 
-        /** @var array<int<1, 24>, non-empty-string> */
-        return $this->retryPolicy->run(fn(): array => $this->stadiumScraper->scrape($parsedDate, $forceRefresh));
+        return $this->stadiumScraper->scrape($parsedDate, $forceRefresh);
     }
 
     /**
@@ -446,10 +438,8 @@ final class Scraper
         Validator::validateStadiumNumber($stadiumNumber);
         Validator::validateRaceNumber($raceNumber);
 
-        $parsedDate = Carbon::parse($date);
+        $parsedDate = Converter::toDate($date);
 
-        return $this->retryPolicy->run(
-            fn(): array => $this->resultScraper->scrape($parsedDate, $stadiumNumber, $raceNumber, $forceRefresh),
-        );
+        return $this->resultScraper->scrape($parsedDate, $stadiumNumber, $raceNumber, $forceRefresh);
     }
 }

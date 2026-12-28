@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace BVP\Scraper;
 
-use Carbon\CarbonImmutable as Carbon;
+use BVP\Scraper\Converters\Converter;
 use Carbon\CarbonInterface;
 use Throwable;
 
@@ -417,7 +417,7 @@ final class BatchScraper
         bool $forceRefresh = false,
         ?callable $onError = null,
     ): array {
-        $parsedDate = Carbon::parse($date);
+        $parsedDate = Converter::toDate($date);
 
         /** @var list<int<1, 24>> $candidateStadiumNumbers */
         $candidateStadiumNumbers = array_unique($stadiumNumbers ?: range(1, 24));

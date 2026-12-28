@@ -75,6 +75,19 @@ final class PreviewParserTest extends TestCase
         $this->assertSame(['parts' => []], PreviewParser::parseParts(['', '   ']));
     }
 
+    /**
+     * The wording stays in the source key, so that a dash can still be told
+     * apart from an empty cell.
+     */
+    public function testReportsAPlaceholderAsMissingAndKeepsItInTheSource(): void
+    {
+        $this->assertSame(['weight_source' => '-', 'weight' => null], PreviewParser::parseWeight('-'));
+        $this->assertSame(['exhibition_time_source' => '-', 'exhibition_time' => null], PreviewParser::parseExhibitionTime('-'));
+        $this->assertSame(['tilt_adjustment_source' => '-', 'tilt_adjustment' => null], PreviewParser::parseTiltAdjustment('-'));
+        $this->assertSame(['wind_speed_source' => '-', 'wind_speed' => null], PreviewParser::parseWindSpeed('-'));
+        $this->assertSame(['weight_source' => '52.0kg', 'weight' => 52.0], PreviewParser::parseWeight('52.0kg'));
+    }
+
     public function testParsePropellerPassesTheWordingThrough(): void
     {
         $this->assertSame(['propeller' => '新'], PreviewParser::parsePropeller('新'));

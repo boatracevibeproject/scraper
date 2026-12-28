@@ -61,7 +61,9 @@ composer require bvp/scraper
 - `'2025-01-01'`
 - `'2025/01/01'`
 - `'yesterday'`
-- `Carbon::now()->subDay()`
+- `Carbon::now('Asia/Tokyo')->subDay()`
+
+文字列は、PHP のタイムゾーンの設定にかかわらず日本時間（Asia/Tokyo）で解釈します。Carbon インスタンスは、そのインスタンスが指す日付をそのまま使います。サーバーが UTC の場合、`Carbon::now()` は日本時間の 0〜9 時に前日を指すので、上の例のようにタイムゾーンを指定してください。
 
 ### 基本的な使い方
 
@@ -151,6 +153,8 @@ $result = $scraper->scrapeResult('2017-03-31', 24, 1);
     ],
 ];
 ```
+
+数値の欄に `-` のような数値でない表記が入っているときは、0 ではなく `null` を返します。`{field}_source` がある項目では、元の表記がそちらに残ります。
 
 `racers` は必ず 1〜6 号艇すべてを含みます。ページに載っていない艇も、キーは揃えたうえで値が `null` になります。
 
@@ -305,7 +309,7 @@ $scraperB = new Scraper(
 
 ### タイムアウト
 
-既定の HTTP クライアントにはタイムアウトの指定がありません（Symfony の既定値＝`default_socket_timeout`、多くの環境で 60 秒。総時間の上限 `max_duration` は無制限）。応答が返らない場合、1回の試行あたり最大でこの時間ブロックし、さらにリトライ回数だけ繰り返します。一括取得で1日分を走査する用途では、明示的に指定することを推奨します。
+既定の HTTP クライアントにはタイムアウトの指定がありません（Symfony の既定値＝`default_socket_timeout`、多くの環境で 60 秒。総時間の上限 `max_duration` は無制限）。応答が返らない場合、1回の試行あたり最大でこの時間ブロックし、さらにリトライ回数だけ繰り返します（リトライはページ単位で、オッズのように複数ページを読む場合も、取得できたページは取り直しません）。一括取得で1日分を走査する用途では、明示的に指定することを推奨します。
 
 `HttpBrowserFactory::create()` に自前のクライアントを渡せば、このライブラリの UA 偽装ヘッダを維持したままトランスポート設定だけを差し替えられます。
 
@@ -348,7 +352,11 @@ HttpBrowserFactory::create([
 
 ## ⚠️ Notes
 
-- v13 は破壊的変更を含みます。取得したページを保存して解析し直す仕組みに替わり、解析後のキャッシュ（`CacheFactory`、`psr/simple-cache`、`symfony/cache`）をやめました。レスポンスのキーと値は 12.2 と同じです。v12 から上げる場合は以下を確認してください。
+- v13 は破壊的変更を含みます。取得したページを保存して解析し直す仕組みに替わり、解析後のキャッシュ（`CacheFactory`、`psr/simple-cache`、`symfony/cache`）をやめました。レスポンスのキーは 12.2 と同じです。v12 から上げる場合は以下を確認してください。
+  - 次の値が 12.2 から変わりました。
+    - 数値の欄が `-` など数値でない表記のとき、`0` / `0.0` ではなく `null` を返します（`average_start_timing` や `exhibition_time` など）。`float` / `int` として型宣言している箇所は `?float` / `?int` に変更が必要です。
+    - `subtitle` に空白が含まれるとき、最初の空白で切らずに全体を返します。
+  - `'today'` / `'yesterday'` などの日付の文字列を、PHP のタイムゾーンの設定ではなく日本時間で解釈するようになりました。
   - `Scraper` の `cache:`（PSR-16）は `archive:`（`PageArchiveInterface`）に、`CachePolicyInterface` / `DateBasedCachePolicy` は `ArchivePolicyInterface` / `DateBasedArchivePolicy` に替わりました。ロガーを渡す `logger:` が加わっています。`cache:` を渡したままだと未知の引数としてエラーになるので、黙ってキャッシュ無しで動くことはありません。
 
     ```php

@@ -9,6 +9,7 @@ use BVP\Scraper\Archive\NullPageArchive;
 use BVP\Scraper\Archive\PageArchiveInterface;
 use BVP\Scraper\Archive\PageFetcher;
 use BVP\Scraper\RateLimiting\RateLimiterInterface;
+use BVP\Scraper\Retry\RetryPolicy;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
@@ -42,6 +43,7 @@ final class TestPageFetcher
             $rateLimiter ?? new SpyRateLimiter(),
             $archive ?? new NullPageArchive(),
             new DateBasedArchivePolicy(),
+            new RetryPolicy(maxAttempts: 1, retryDelaySeconds: 0),
             $logger ?? new NullLogger(),
         );
     }

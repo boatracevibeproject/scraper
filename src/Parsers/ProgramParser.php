@@ -39,6 +39,14 @@ final class ProgramParser
     ];
 
     /**
+     * `予選 1800m` - the distance closes the heading, and everything in front
+     * of it is the subtitle, which may hold spaces of its own.
+     *
+     * @var non-empty-string
+     */
+    private const string SUBTITLE_AND_DISTANCE_PATTERN = '/\A(?:(.+)\s)?(\d+m)\z/u';
+
+    /**
      * @var non-empty-list<non-empty-string>
      */
     private const array NUMBER_AND_RANK_NUMBER_KEYS = [
@@ -170,14 +178,17 @@ final class ProgramParser
             return array_fill_keys(self::SUBTITLE_AND_DISTANCE_KEYS, null);
         }
 
-        $values = self::splitAndTrim($value, ' ');
+        $subtitleSource = $value;
+        $distanceSource = null;
 
-        $subtitleSource = array_shift($values);
-        $distanceSource = array_pop($values);
+        if (preg_match(self::SUBTITLE_AND_DISTANCE_PATTERN, $value, $matches)) {
+            $subtitleSource = Converter::trim($matches[1]);
+            $distanceSource = $matches[2];
+        }
 
         return array_combine(self::SUBTITLE_AND_DISTANCE_KEYS, [
-            Converter::toString($subtitleSource),
-            Converter::toString($distanceSource),
+            $subtitleSource !== '' ? $subtitleSource : null,
+            $distanceSource,
             Converter::toInt($distanceSource),
         ]);
     }
