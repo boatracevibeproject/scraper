@@ -12,6 +12,16 @@ use PHPUnit\Framework\TestCase;
  */
 final class ParserTest extends TestCase
 {
+    /**
+     * A scraper falls back on the row for an absent entry number, but leaves
+     * out a row whose number is not one of a boat, so the two must differ.
+     */
+    public function testParseEntryNumberKeepsAnUnreadableNumberApartFromAnAbsentOne(): void
+    {
+        $this->assertSame(['entry_number' => 0], Parser::parseEntryNumber('-'));
+        $this->assertSame(['entry_number' => null], Parser::parseEntryNumber(''));
+    }
+
     public function testParseNameSplitsOnTheSpace(): void
     {
         $this->assertSame(['name' => '田中 太郎'], Parser::parseName('田中 太郎'));

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace BVP\Scraper\Converters;
 
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use ValueError;
 
 /**
@@ -12,12 +14,25 @@ use ValueError;
 final class Converter
 {
     /**
+     * The days of boatrace.jp are Japanese days.
+     *
+     * @var non-empty-string
+     */
+    private const string TIMEZONE = 'Asia/Tokyo';
+
+    /**
+     * Reads the number at the start of the value, so that a unit behind it
+     * (`1800m`) does no harm. A string that does not start with a number,
+     * such as the dash or the wording a cell prints in place of one, is
+     * reported as missing: casting it would give a zero that passes for a
+     * real value.
+     *
      * @param int|float|string|null $value
      * @return ?int
      */
     public static function toInt(int|float|string|null $value): ?int
     {
-        return $value !== null ? (int) $value : null;
+        return self::startsWithNumber($value) ? (int) $value : null;
     }
 
     /**
@@ -39,12 +54,14 @@ final class Converter
     }
 
     /**
+     * See {@see self::toInt()} for what is reported as missing.
+     *
      * @param int|float|string|null $value
      * @return ?float
      */
     public static function toFloat(int|float|string|null $value): ?float
     {
-        return $value !== null ? (float) $value : null;
+        return self::startsWithNumber($value) ? (float) $value : null;
     }
 
     /**
@@ -81,6 +98,22 @@ final class Converter
     public static function toStringStrict(int|float|string $value): string
     {
         return (string) $value;
+    }
+
+    /**
+     * Reads a string on the Japanese clock whatever the default timezone of
+     * the process is, because `today` in UTC is still the day before for the
+     * first nine hours of a day in Japan. An instance already says which day
+     * it means, in its own timezone, so it is taken as it is.
+     *
+     * @param \Carbon\CarbonInterface|string $value
+     * @return \Carbon\CarbonImmutable
+     */
+    public static function toDate(CarbonInterface|string $value): CarbonImmutable
+    {
+        return $value instanceof CarbonInterface
+            ? $value->toImmutable()
+            : CarbonImmutable::parse($value, self::TIMEZONE);
     }
 
     /**
@@ -173,5 +206,18 @@ final class Converter
         } catch (ValueError) {
             return null;
         }
+    }
+
+    /**
+     * @psalm-assert-if-true !null $value
+     *
+     * @param int|float|string|null $value
+     * @return bool
+     */
+    private static function startsWithNumber(int|float|string|null $value): bool
+    {
+        return is_string($value)
+            ? preg_match('/^\s*[+-]?(?:\d|\.\d)/', $value) === 1
+            : $value !== null;
     }
 }

@@ -10,6 +10,7 @@ use BVP\Scraper\Archive\PageArchiveException;
 use BVP\Scraper\Archive\PageArchiveInterface;
 use BVP\Scraper\Archive\PageFetcher;
 use BVP\Scraper\Archive\PageKey;
+use BVP\Scraper\Retry\RetryPolicy;
 use BVP\Scraper\Tests\InMemoryPageArchive;
 use BVP\Scraper\Tests\SpyLogger;
 use BVP\Scraper\Tests\SpyRateLimiter;
@@ -80,7 +81,7 @@ final class PageFetcherTest extends TestCase
 
             return new MockResponse(self::PAGE, ['http_code' => 503, 'response_headers' => ['content-type' => 'text/html; charset=UTF-8']]);
         });
-        $fetcher = new PageFetcher(new HttpBrowser($client), new SpyRateLimiter(), $archive, new DateBasedArchivePolicy(), $logger);
+        $fetcher = new PageFetcher(new HttpBrowser($client), new SpyRateLimiter(), $archive, new DateBasedArchivePolicy(), new RetryPolicy(1, 0), $logger);
         $crawler = $fetcher->fetch($this->pastKey(), self::URL, self::SKELETON);
         $this->assertSame('出走表', $crawler->filterXPath(self::SKELETON)->text());
         $this->assertNull($archive->get($this->pastKey()));
@@ -101,7 +102,7 @@ final class PageFetcherTest extends TestCase
         $archive->put($this->pastKey(), '<html>前の出走表</html>');
         $logger = new SpyLogger();
         $client = new MockHttpClient(new MockResponse(self::PAGE, ['http_code' => 503, 'response_headers' => ['content-type' => 'text/html; charset=UTF-8']]));
-        $fetcher = new PageFetcher(new HttpBrowser($client), new SpyRateLimiter(), $archive, new DateBasedArchivePolicy(), $logger);
+        $fetcher = new PageFetcher(new HttpBrowser($client), new SpyRateLimiter(), $archive, new DateBasedArchivePolicy(), new RetryPolicy(1, 0), $logger);
         $fetcher->fetch($this->pastKey(), self::URL, self::SKELETON, forceRefresh: true);
         $this->assertSame('<html>前の出走表</html>', $archive->get($this->pastKey()));
         $this->assertCount(1, $logger->records);
@@ -128,7 +129,7 @@ final class PageFetcherTest extends TestCase
         };
         $logger = new SpyLogger();
         $client = new MockHttpClient(new MockResponse(self::PAGE, ['http_code' => 503, 'response_headers' => ['content-type' => 'text/html; charset=UTF-8']]));
-        $fetcher = new PageFetcher(new HttpBrowser($client), new SpyRateLimiter(), $archive, new DateBasedArchivePolicy(), $logger);
+        $fetcher = new PageFetcher(new HttpBrowser($client), new SpyRateLimiter(), $archive, new DateBasedArchivePolicy(), new RetryPolicy(1, 0), $logger);
         $fetcher->fetch($this->pastKey(), self::URL, self::SKELETON);
         $this->assertCount(2, $logger->records);
         $this->assertStringContainsString('temporarily unreadable', $logger->records[0]['message']);
@@ -140,7 +141,7 @@ final class PageFetcherTest extends TestCase
     {
         $logger = new SpyLogger();
         $client = new MockHttpClient(new MockResponse(self::PAGE, ['http_code' => 503, 'response_headers' => ['content-type' => 'text/html; charset=UTF-8']]));
-        $fetcher = new PageFetcher(new HttpBrowser($client), new SpyRateLimiter(), new InMemoryPageArchive(), new DateBasedArchivePolicy(), $logger);
+        $fetcher = new PageFetcher(new HttpBrowser($client), new SpyRateLimiter(), new InMemoryPageArchive(), new DateBasedArchivePolicy(), new RetryPolicy(1, 0), $logger);
         $fetcher->fetch(PageKey::forRace(Carbon::now('Asia/Tokyo'), Page::Racelist, 24, 1), self::URL, self::SKELETON);
         $this->assertCount(0, $logger->records);
     }
@@ -330,6 +331,7 @@ final class PageFetcherTest extends TestCase
             new SpyRateLimiter(),
             new InMemoryPageArchive(),
             new DateBasedArchivePolicy(),
+            new RetryPolicy(1, 0),
             new SpyLogger(),
         );
         $key = PageKey::forRace(Carbon::now('Asia/Tokyo'), Page::Racelist, 24, 1);
@@ -363,6 +365,6 @@ final class PageFetcherTest extends TestCase
             return new MockResponse($body, ['response_headers' => $headers]);
         });
 
-        return new PageFetcher(new HttpBrowser($client), $this->limiter, $archive, new DateBasedArchivePolicy(), $this->logger);
+        return new PageFetcher(new HttpBrowser($client), $this->limiter, $archive, new DateBasedArchivePolicy(), new RetryPolicy(1, 0), $this->logger);
     }
 }
