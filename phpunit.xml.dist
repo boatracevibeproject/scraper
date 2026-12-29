@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <phpunit backupGlobals="false"
          cacheDirectory=".phpunit.cache"
-         defaultTestSuite="Boatrace Vibe Project"
+         defaultTestSuite="BVP Scraper"
          colors="true"
          processIsolation="false"
          stopOnFailure="false">
 
     <testsuites>
-        <testsuite name="Boatrace Vibe Project">
+        <testsuite name="BVP Scraper">
             <directory suffix="Test.php">tests/</directory>
             <exclude>tests/Smoke</exclude>
         </testsuite>

@@ -1,6 +1,6 @@
 {
     "name": "bvp/scraper",
-    "description": "Boatrace Vibe Project Scraper",
+    "description": "BVP Scraper：公式サイトから出走表・直前情報・オッズ・結果を取得する PHP ライブラリ | Scrapes programs, previews, odds and results from boatrace.jp",
     "license": "MIT",
     "type": "library",
     "keywords": [
@@ -54,7 +54,8 @@
         ],
         "lint:fix": [
             "@php vendor/bin/pint"
-        ]
+        ],
+        "test": "phpunit"
     },
     "$schema": "https://getcomposer.org/schema.json"
 }
