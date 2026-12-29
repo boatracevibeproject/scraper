@@ -1,4 +1,4 @@
-name: lint
+name: Lint
 
 on:
   push:
@@ -27,14 +27,14 @@ jobs:
           php-version: ${{ matrix.php-version }}
           extensions: mbstring, xml
 
-      - name: Checkout Repository
+      - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - name: Install Dependencies
+      - name: Install dependencies
         run: composer install --prefer-dist --no-interaction --no-progress --dev
 
       - name: Run Pint
         run: composer lint
 
-      - name: Check composer.json Normalization
+      - name: Check composer.json normalization
         run: composer normalize --dry-run

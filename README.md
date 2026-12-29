@@ -1,12 +1,14 @@
-# Scraper
+# BVP Scraper
 
 [![php](https://poser.pugx.org/bvp/scraper/require/php)](https://packagist.org/packages/bvp/scraper)
 [![stable](https://poser.pugx.org/bvp/scraper/v/stable)](https://packagist.org/packages/bvp/scraper)
 [![license](https://poser.pugx.org/bvp/scraper/license)](https://packagist.org/packages/bvp/scraper)
 
 [![test](https://github.com/boatracevibeproject/scraper/actions/workflows/test.yml/badge.svg)](https://github.com/boatracevibeproject/scraper/actions/workflows/test.yml)
+[![lint](https://github.com/boatracevibeproject/scraper/actions/workflows/lint.yml/badge.svg)](https://github.com/boatracevibeproject/scraper/actions/workflows/lint.yml)
 [![psalm](https://github.com/boatracevibeproject/scraper/actions/workflows/psalm.yml/badge.svg)](https://github.com/boatracevibeproject/scraper/actions/workflows/psalm.yml)
 [![audit](https://github.com/boatracevibeproject/scraper/actions/workflows/audit.yml/badge.svg)](https://github.com/boatracevibeproject/scraper/actions/workflows/audit.yml)
+[![smoke](https://github.com/boatracevibeproject/scraper/actions/workflows/smoke.yml/badge.svg)](https://github.com/boatracevibeproject/scraper/actions/workflows/smoke.yml)
 [![keepalive](https://github.com/boatracevibeproject/scraper/actions/workflows/keepalive.yml/badge.svg)](https://github.com/boatracevibeproject/scraper/actions/workflows/keepalive.yml)
 [![dependabot-updates](https://github.com/boatracevibeproject/scraper/actions/workflows/dependabot/dependabot-updates/badge.svg)](https://github.com/boatracevibeproject/scraper/actions/workflows/dependabot/dependabot-updates)
 
@@ -388,4 +390,4 @@ HttpBrowserFactory::create([
 
 ## 📄 License
 
-Scraper は [MIT license](LICENSE) の元で公開されています。
+BVP Scraper は [MIT license](LICENSE) の元で公開されています。
