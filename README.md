@@ -390,4 +390,4 @@ HttpBrowserFactory::create([
 
 ## 📄 License
 
-BVP Scraper は [MIT license](LICENSE) の元で公開されています。
+BVP Scraper は [MIT license](LICENSE) の下で公開されています。
